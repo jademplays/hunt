@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credits</title>
+<meta name="description" content="Where the header art on this site comes from, and who made it.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/hunt.css?v=19317f18">
+</head>
+<body>
+
+<div data-chrome="top"></div>
+
+<main id="main" tabindex="-1">
+
+  <section class="hero">
+    <div class="wrap">
+      <h1 class="display--sm">CREDITS</h1>
+      <p class="hero-claim"><span>The header art on this site was made by other people.</span>
+        <span>This is who, and where it came from.</span></p>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="tag">Header art</p>
+        <h2>Shown alongside writing about the games it comes from</h2>
+        <p>Screenshots and press images of a game belong to the people who made it. They appear
+          here beside a review of that game, which is how games writing has always worked. The
+          Veloren images are public domain and carry no such condition.</p>
+      </div>
+      <div class="credits-list" id="credits"></div>
+    </div>
+  </section>
+
+</main>
+
+<div data-chrome="foot"></div>
+
+<script src="assets/data.js?v=0e64c274"></script>
+<script src="assets/hunt.js?v=1dccc13a"></script>
+<script>
+  chrome('credits.html');
+  buildCredits(document.getElementById('credits'));
+  armMotion();
+</script>
+
+</body>
+</html>
