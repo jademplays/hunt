@@ -99,7 +99,7 @@ function howTo() {
     else if ((e.target === box && out) || e.target.closest('.how-close')) box.close();
     else if (e.target.closest('.how-copy')) navigator.clipboard.writeText(at).then(() => { e.target.textContent = 'Copied'; }, () => getSelection().selectAllChildren(box.querySelector('code')));
   });
-  return '<p class="needs-3d">Want it to move? <button type="button" class="how-open">Here\'s how</button></p><dialog id="how" aria-labelledby="how-h"><h2 id="how-h">Get the machine moving</h2><ol>' +
+  return '<p class="needs-3d">3D animations disabled. <button type="button" class="how-open">Enable now?</button></p><dialog id="how" aria-labelledby="how-h"><h2 id="how-h">Turn on 3D animations</h2><ol>' +
     steps.map(s => '<li>' + s + '</li>').join('') + '</ol><button type="button" class="how-close">Got it</button></dialog>';
 }
 
