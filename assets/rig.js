@@ -5,7 +5,9 @@
  * do; mirrored blocks of one size are what made the first version look cheap. The white plate is
  * the score, plotted with a point on each axis like the J on the channel's avatar.
  * A frame: shadow map, lit scene plus a glow layer, blur along the turn, bloom, composite.
- * Loaded only by pages that have a machine. The pointer, the clock and the small helpers are in site.js. */
+ * Loaded only by pages that have a machine. The pointer, the clock and the small helpers are in site.js.
+ * This file also runs as a worker, where only the drawing side (RigGL) is used: see RigFar. */
+const RIG_SRC = typeof document === 'undefined' || !document.currentScript ? '' : document.currentScript.src;
 
 /* The machine always has six sockets. HUNT fills four; the two personal chips, E and R, make it HUNTER. */
 const SOCKETS = ['h', 'u', 'n', 't', 'e', 'r'];
@@ -643,10 +645,13 @@ void main(){
 
 /* One rig's drawing side: buffers, targets and the passes. */
 class RigGL {
-  constructor(cv, rig) {
-    const gl = this.gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
+  static context(cv) {
+    const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
     if (!gl) throw new Error('no webgl2');
-    this.rig = rig;
+    return gl;
+  }
+  constructor(cv) {
+    const gl = this.gl = RigGL.context(this.cv = cv);
     // The five programs compile off the main thread where the browser allows it. Nothing is asked of one
     // until it is done, because asking is what makes the whole page wait.
     const par = gl.getExtension('KHR_parallel_shader_compile'), progs = {};
@@ -687,7 +692,8 @@ class RigGL {
     this.ink = gl.createTexture();
   }
   /* The machine's own geometry, which never changes, and the letters in whatever font is in by now. */
-  load(data) { this.fixed = this.vao(data); this.static = data.length / STRIDE; this.letters(); }
+  load(data, strip) { this.fixed = this.vao(data); this.static = data.length / STRIDE; this.letters(strip); }
+  dead() { return this.gl.isContextLost(); }
   /* Settles when the card has finished everything sent so far. */
   idle() {
     const gl = this.gl, mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -695,20 +701,17 @@ class RigGL {
     return new Promise(setTimeout).then(() => until(() => gl.isContextLost() || gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED));
   }
   /* The letters, as a strip the pads read from. */
-  letters() {
-    const gl = this.gl, c = document.createElement('canvas'), g = c.getContext('2d');
-    c.width = 1536; c.height = 256;
-    g.font = '800 178px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff';
-    SOCKETS.forEach((k, i) => g.fillText(k.toUpperCase(), i * 256 + 128, 192));
+  letters(strip) {
+    const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.ink);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, strip);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
   size(w, h) {
     if (this.w === w && this.h === h) return;
     const gl = this.gl;
-    this.w = w; this.h = h;
+    this.w = this.cv.width = w; this.h = this.cv.height = h;
     (this.trash || []).forEach(f => f());
     this.trash = [];
     const target = (tw, th, n) => {
@@ -778,8 +781,8 @@ class RigGL {
     this.bind([this.shTex, this.ink, this.hiTex]);
     gl.uniform1i(s.uShadow, 0); gl.uniform1i(s.uLetters, 1); gl.uniform1i(s.uHigh, 2);
     gl.uniformMatrix3fv(s.uR, false, f.R);
-    gl.uniform3fv(s.uL, f.L); gl.uniform2f(s.uPtr, PTR.x, PTR.y); gl.uniform2f(s.uRoll, Math.cos(f.roll), Math.sin(f.roll));
-    gl.uniform1f(s.uHeat, f.heat); gl.uniform1f(s.uDim, this.rig.opts.dim || 1); gl.uniform1fv(s.uChip, f.chip);
+    gl.uniform3fv(s.uL, f.L); gl.uniform2f(s.uPtr, f.ptr[0], f.ptr[1]); gl.uniform2f(s.uRoll, Math.cos(f.roll), Math.sin(f.roll));
+    gl.uniform1f(s.uHeat, f.heat); gl.uniform1f(s.uDim, f.dim); gl.uniform1fv(s.uChip, f.chip);
     gl.uniform1fv(s.uGlow, f.glow); gl.uniform3fv(s.uTint, f.tint); gl.uniform4fv(s.uPts, f.pts); gl.uniform2fv(s.uView, f.view);
     parts();
     gl.disable(gl.DEPTH_TEST);
@@ -796,7 +799,7 @@ class RigGL {
     if (Math.abs(f.arc) > 0.012) {
       this.pass(this.spin, this.whirl, [col, glow]);
       gl.uniformMatrix3fv(this.spin.u.uH, false, f.H); gl.uniformMatrix3fv(this.spin.u.uHi, false, f.Hi);
-      gl.uniform2fv(this.spin.u.uView, f.view); gl.uniform1f(this.spin.u.uArc, f.arc); gl.uniform1f(this.spin.u.uTrail, Math.min(1, this.rig.open) * Math.min(1, Math.abs(f.arc) * 2.5));
+      gl.uniform2fv(this.spin.u.uView, f.view); gl.uniform1f(this.spin.u.uArc, f.arc); gl.uniform1f(this.spin.u.uTrail, Math.min(1, f.fan) * Math.min(1, Math.abs(f.arc) * 2.5));
       full();
       [col, glow] = this.whirl.tex;
     }
@@ -812,12 +815,90 @@ class RigGL {
   }
 }
 
+/* The letters drawn on the page, which is where the font is. */
+function inkStrip() {
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = 1536; c.height = 256;
+  g.font = '800 178px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff';
+  SOCKETS.forEach((k, i) => g.fillText(k.toUpperCase(), i * 256 + 128, 192));
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
+/* The same drawing side in a worker. Firefox cannot compile a shader in the background, so on the page every
+   machine froze it for about a second (2026-12-23). In a worker the wait is the worker's.
+   It answers to the same calls as RigGL. One frame is on its way at a time, and only the newest one waits.
+   One worker for all three was tried: it has to copy every picture back, 14 ms each, and halves the frame rate. */
+class RigFar {
+  constructor(cv, rig) {
+    const w = this.worker = new Worker(RIG_SRC);
+    this.busy = this.late = this.gone = false; this.next = this.sent = null;
+    this.ready = new Promise((ok, no) => {
+      w.onerror = () => no(new Error('no worker'));
+      w.onmessage = e => {
+        const [what, why] = e.data;
+        if (what === 'up') { const o = cv.transferControlToOffscreen(); w.postMessage(['open', o], [o]); }
+        else if (what === 'ready') ok();
+        else if (what === 'failed') no(new Error(why));
+        else if (what === 'idle') this.rest();
+        else if (what === 'drawn') { this.busy = false; if (this.next) { const f = this.next; this.next = null; this.send(f); } }
+        else if (what === 'lost') this.gone = rig.lost = true;
+        else if (what === 'restored') { this.end(); rig.again(); }
+      };
+    });
+  }
+  end() { this.worker.terminate(); }
+  dead() { return this.gone; }
+  load(data, strip) { this.worker.postMessage(['load', data, strip]); }
+  letters(strip) { this.worker.postMessage(['letters', strip]); }
+  idle() { return new Promise(go => { this.rest = go; this.worker.postMessage(['idle']); }); }
+  size(w, h) { this.wh = [w, h]; }
+  draw(f) {
+    this.late = this.busy && performance.now() - this.at > 26;
+    if (this.busy) this.next = f; else this.send(f);
+  }
+  send(f) {
+    this.busy = true;
+    this.at = performance.now();
+    // The plate is only sent when it has changed.
+    const body = f.body === this.sent ? null : f.body;
+    this.sent = f.body;
+    this.worker.postMessage(['draw', Object.assign({}, f, { body, wh: this.wh })]);
+  }
+}
+if (typeof document === 'undefined') {
+  let g = null, body = null, before = null;
+  onmessage = async e => {
+    const [what, a, b] = e.data;
+    if (what === 'open') {
+      try {
+        g = new RigGL(a);
+        a.addEventListener('webglcontextlost', q => { q.preventDefault(); postMessage(['lost']); });
+        a.addEventListener('webglcontextrestored', () => postMessage(['restored']));
+        await g.ready;
+        postMessage(['ready']);
+      } catch (err) { postMessage(['failed', err.message]); }
+    } else if (what === 'draw') {
+      if (a.body) body = a.body;
+      a.body = body;
+      // Answers once the frame before this one is really finished, or frames pile up behind the card.
+      if (!g.dead()) { const last = before; g.size(...a.wh); g.draw(a); before = g.idle(); await last; }
+      postMessage(['drawn']);
+    } else if (what === 'idle') { await g.idle(); postMessage(['idle']); }
+    else g[what](a, b);
+  };
+  postMessage(['up']);
+}
+
 /* ------------------------------------------------------------------ the rig */
 
 /* opts: scores, keys, tilt and base (radians off square), handles (its points are for dragging),
    dim (how bright the metal is, for a rig that sits behind words) */
 class Rig {
   static all = [];
+  static making = 0;
+  /* Firefox is the browser with no background compile. Opening a context just to ask costs it 200 ms, so its
+     own CSS prefix answers. */
+  static far = typeof document !== 'undefined' && CSS.supports('-moz-appearance', 'none') && !!RIG_SRC && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
 
   constructor(host, opts) {
     this.host = host;
@@ -836,16 +917,12 @@ class Rig {
     this.was = null; this.arc = 0; this.scale = 1; this.slow = 0;
     this.hot = null;
     this.live = false;
-    this.cv = document.createElement('canvas');
-    this.cv.setAttribute('aria-hidden', 'true');
-    this.cv.className = 'rig-cv';
     this.gl = this.flat = null;
-    this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
-    this.cv.addEventListener('webglcontextrestored', () => { this.gl = null; this.wake(); });
+    this.sheet();
     this.aim(1);
     this.size();
     new ResizeObserver(() => { this.size(); this.draw(); }).observe(host);
-    document.fonts.load('800 92px Archivo').then(() => { if (this.gl) this.gl.letters(); this.draw(); });
+    document.fonts.load('800 92px Archivo').then(() => { if (this.gl) this.gl.letters(inkStrip()); this.draw(); });
     // Only spends time while on screen.
     new IntersectionObserver(es => {
       this.live = es[es.length - 1].isIntersecting;
@@ -859,35 +936,80 @@ class Rig {
     this.wake();
   }
 
+  /* A clean canvas. A worker keeps the one it is given, so a new start needs a new one. */
+  sheet() {
+    const cv = document.createElement('canvas');
+    cv.setAttribute('aria-hidden', 'true');
+    cv.className = 'rig-cv';
+    cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (cv === this.cv) this.lost = true; });
+    cv.addEventListener('webglcontextrestored', () => { if (cv === this.cv) { this.gl = null; this.wake(); } });
+    if (this.cv) this.cv.remove();
+    this.cv = cv;
+  }
+  again() { this.gl = null; this.sheet(); this.wake(); }
+
+  /* The drawing side: on the page where the browser compiles in the background, in a worker where it does not,
+     and on the page after all if the worker will not start (a page opened straight from disk). */
+  async side() {
+    if (Rig.far) {
+      let far;
+      try { far = new RigFar(this.cv, this); await far.ready; return far; } catch (e) {
+        if (far) far.end();
+        if (far && e.message !== 'no worker') throw e;
+        Rig.far = false;
+        this.sheet();
+      }
+    }
+    const gl = new RigGL(this.cv);
+    await gl.ready;
+    return gl;
+  }
+
   /* Gets the drawing side ready: after the page has painted, one machine at a time, never holding a frame.
      The geometry is built first, in slices: on a reload the card is still clearing away the page before, and
      a context asked for then holds everything up until it has. Until the machine is up its space stays
      empty, and its own arrival starts from the beginning when it is. One that is off screen also waits for
      a quiet moment, and the next waits until the card has finished with this one. */
-  wake() {
+  async wake() {
+    if (Rig.far) await this.near();
     Rig.line = (Rig.line || PAINTED).then(async () => {
       if (this.flat || this.gl) return;
+      Rig.making++;
       try {
         if (Rig.none || !window.WebGL2RenderingContext) throw new Error('no webgl2');
         const box = this.host.getBoundingClientRect();
         if ((box.bottom < 0 || box.top > innerHeight) && window.requestIdleCallback) await new Promise(go => requestIdleCallback(go, { timeout: 600 }));
         this.model = await (MODELS[this.keys] || (MODELS[this.keys] = sliced(buildRig(this.keys))));
-        const gl = new RigGL(this.cv, this);
-        await gl.ready;
-        if (gl.gl.isContextLost()) return;
-        gl.load(this.model.data);
+        const gl = await this.side();
+        if (gl.dead()) return;
+        gl.load(this.model.data, inkStrip());
         await new Promise(setTimeout);   // a breath between the big steps, so each fits inside a frame or two
         this.gl = gl; this.lost = false;
         this.host.append(this.cv);
         this.size();
         this.draw();
         await gl.idle();
+        this.up = true;
       } catch (e) {
         // No WebGL2: the flat shape says the same thing, for every machine still waiting.
         if (e.message !== 'no webgl2') console.error(e);
         Rig.none = true;
         Rig.all.forEach(r => { if (!r.gl && !r.flat) { r.flat = document.createElement('div'); r.flat.className = 'rig-flat'; r.host.append(r.flat); r.draw(); } });
-      }
+      } finally { Rig.making--; }
+    });
+  }
+  /* In Firefox every machine shares one drawing queue, so making the next one stalls the one on screen. There a
+     machine off screen waits until the page moves and it is within a screen of being seen. */
+  near() {
+    return new Promise(go => {
+      const look = () => {
+        const b = this.host.getBoundingClientRect(), room = scrollY > 8 ? innerHeight : 0;
+        if (b.bottom < -room || b.top > innerHeight + room) return;
+        removeEventListener('scroll', look); removeEventListener('resize', look);
+        go();
+      };
+      addEventListener('scroll', look, { passive: true }); addEventListener('resize', look);
+      look();
     });
   }
 
@@ -898,9 +1020,7 @@ class Rig {
     if (!r.width || !this.gl) return;
     // Never under 1.5, or the thin bright edges crawl as it tilts.
     const d = Math.min(Math.max(devicePixelRatio || 1, 1.5), 2, 1700 / Math.max(r.width, r.height)) * this.scale;
-    this.cv.width = Math.round(r.width * d);
-    this.cv.height = Math.round(r.height * d);
-    this.gl.size(this.cv.width, this.cv.height);
+    this.gl.size(Math.round(r.width * d), Math.round(r.height * d));
   }
 
   /* The view pulls back as the blades open, so the points never leave the frame. */
@@ -996,10 +1116,10 @@ class Rig {
     if (!this.live) return false;
     const f = r => 1 - Math.pow(r, dt);
     // A machine that cannot keep up gets fewer pixels, not fewer frames.
-    this.slow = this.gl && dt > 0.026 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    this.slow = this.gl && !Rig.making && (dt > 0.026 || this.gl.late) ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow > 45 && this.scale > 0.5) { this.scale *= 0.75; this.slow = 0; this.size(); }
     // The arrival waits for the drawing side, so it is seen from its first frame.
-    if (this.gl) this.clock += dt;
+    if (this.up) this.clock += dt;
     this.since += dt;
     if (!MOTION.paused) { this.time += dt; this.click -= dt; }
     // The blades move on by one side now and then, never while the machine itself is turning.
@@ -1188,6 +1308,7 @@ class Rig {
     for (let i = 0; i < 6; i++) { const k = SOCKETS[i]; glow.push(this.glow[k] || 0); RIG_TINT[k].forEach(v => tint.push(Math.pow(v / 255, 2.2))); }
     this.gl.draw({
       groups: G, gear: this.gear - this.trail, open: -this.open * SWING, R: this.R, S, L, roll, body: body.data, pts: body.lamps, glow, chip, wheels, tint, H, Hi: invert(H), arc: this.arc,
+      ptr: [PTR.x, PTR.y], dim: this.opts.dim || 1, fan: this.open,
       heat: outExpo(clamp01((this.clock - 0.85) / 0.9)) * (1 + 0.35 * this.kick),
       view: [this.unit * 2 / this.w, this.unit * 2 / this.h],
     });
@@ -1216,4 +1337,3 @@ function invert(m) {
   const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, t = 1 / (a * A + b * B + c * C);
   return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map(v => v * t);
 }
-
