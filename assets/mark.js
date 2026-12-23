@@ -59,6 +59,14 @@ const ART = {
 };
 
 let markId = 0;
+/* A picture is fetched when its mark comes near the screen, not before. */
+const NEAR = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  NEAR.unobserve(e.target);
+  const m = e.target._mark;
+  m.near = true;
+  m.show(m.shown);
+}), { rootMargin: '600px' });
 
 /* opts: scores, keys, tall (units, or {desk, phone}), art (slug or slugs), the, cls */
 class Mark {
@@ -80,6 +88,9 @@ class Mark {
     this.el.className = 'mark ' + (opts.cls || '') + (this.arts.length ? ' has-art' : '');
     this.el._mark = this;
     this.job = dt => this.step(dt);
+    // With motion off every picture loads at once, so a screenshot of the whole page has them all.
+    this.near = !ANIMATE;
+    if (ANIMATE && this.arts.length) NEAR.observe(this.el);
     this.fit();
   }
 
@@ -102,6 +113,8 @@ class Mark {
         : `<g class="solid">${paths}</g>`) +
       (this.the ? this.nested(H) : '') + '</svg>';
     this.panEl = this.el.querySelector('.pan');
+    this.letters = [...this.el.querySelectorAll('.solid path, .rim path')];
+    this.bars = this.keys.map(k => ['slat', 'flash'].map(kind => this.el.querySelector('#' + this.id + kind + k + ' rect')));
     this.show(this.shown || this.arts[0]);
     this.draw();
   }
@@ -131,16 +144,15 @@ class Mark {
     this.el.querySelectorAll('image').forEach(i => { 
       const on = i.dataset.art === slug;
       i.style.display = on ? '' : 'none';
-      if (on) i.setAttribute('href', ART[slug].src);
+      if (on && this.near) i.setAttribute('href', ART[slug].src);
     });
   }
 
   draw() {
-    this.el.querySelectorAll('.solid path, .rim path').forEach(p => p.classList.toggle('low', this.low(p.dataset.k)));
+    this.stale = false;
+    this.letters.forEach(p => p.classList.toggle('low', this.low(p.dataset.k)));
     if (!this.arts.length) return;
-    const set = (kind, k, v) => { document.getElementById(this.id + kind + k)?.firstChild.setAttribute('width', (v * SLAT).toFixed(2)); };
-    const paint = () => this.keys.forEach(k => { set('slat', k, this.cover[k]); set('flash', k, this.flash[k]); });
-    if (this.el.isConnected) paint(); else requestAnimationFrame(paint);
+    this.keys.forEach((k, i) => [this.cover[k], this.flash[k]].forEach((v, n) => this.bars[i][n].setAttribute('width', (v * SLAT).toFixed(2))));
     this.panEl.setAttribute('transform', 'translate(' + this.pan.map(v => v.toFixed(2)).join(' ') + ')');
   }
 
@@ -154,6 +166,7 @@ class Mark {
       return;
     }
     if (slug && slug !== (this.next || this.shown)) { this.next = slug; this.swapAt = 0; }
+    this.stale = true;
     runJob(this.job);
   }
 
@@ -169,9 +182,9 @@ class Mark {
 
   look(key, all) {
     this.hover = key; this.all = !!all;
-    this.el.querySelectorAll('.rim path, .solid path').forEach(p => p.classList.toggle('aim', p.dataset.k === key));
+    this.letters.forEach(p => p.classList.toggle('aim', p.dataset.k === key));
     if (!this.arts.length) return;
-    if (ANIMATE) runJob(this.job);
+    if (ANIMATE) { this.stale = true; runJob(this.job); }
     else { this.keys.forEach(k => { this.cover[k] = this.all || k === key ? 0 : this.rest(k); }); this.draw(); }
   }
 
@@ -195,7 +208,8 @@ class Mark {
     });
     const goal = this.drift ? [-PTR.x * 7, -PTR.y * 5] : [0, 0];
     goal.forEach((g, i) => { const d = g - this.pan[i]; if (Math.abs(d) > 0.02) { this.pan[i] += d * f * 0.35; busy = true; } });
-    this.draw();
+    if (busy || this.stale) this.draw();
+    this.stale = busy;
     return busy || !!this.drift;
   }
 }

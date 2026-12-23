@@ -4,41 +4,13 @@
  * the channel's hexagon. Every blade tapers the same way, into the spin, the way a real Beyblade's
  * do; mirrored blocks of one size are what made the first version look cheap. The white plate is
  * the score, plotted with a point on each axis like the J on the channel's avatar.
- * A frame: shadow map, lit scene plus a glow layer, blur along the turn, bloom, composite. */
+ * A frame: shadow map, lit scene plus a glow layer, blur along the turn, bloom, composite.
+ * Loaded only by pages that have a machine. The pointer, the clock and the small helpers are in site.js. */
 
-const RIG_KEYS = ['h', 'u', 'n', 't'];
-const RIG_DIR = { h: [0, -1], u: [1, 0], n: [0, 1], t: [-1, 0] };
 /* The machine always has six sockets. HUNT fills four; the two personal chips, E and R, make it HUNTER. */
 const SOCKETS = ['h', 'u', 'n', 't', 'e', 'r'];
 const RIG_TINT = { h: [59, 130, 246], u: [34, 197, 94], n: [168, 85, 247], t: [234, 179, 8], e: [34, 211, 238], r: [244, 114, 182] };
 const CAM = 5.2, TAU = Math.PI * 2;
-
-/* One pointer and one clock for the page. */
-const PTR = { x: 0.35, y: -0.45, seen: false };
-addEventListener('pointermove', e => {
-  PTR.x = e.clientX / innerWidth * 2 - 1;
-  PTR.y = e.clientY / innerHeight * 2 - 1;
-  PTR.seen = true;
-}, { passive: true });
-
-const MOTION = { paused: false, jobs: new Set(), on: false };
-function runJob(fn) {
-  MOTION.jobs.add(fn);
-  if (MOTION.on) return;
-  MOTION.on = true;
-  let last = performance.now();
-  const loop = now => {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    MOTION.jobs.forEach(j => { if (j(dt, now) === false) MOTION.jobs.delete(j); });
-    if (MOTION.jobs.size) requestAnimationFrame(loop); else MOTION.on = false;
-  };
-  requestAnimationFrame(loop);
-}
-
-const mix = (a, b, t) => a + (b - a) * t;
-const clamp01 = v => Math.min(1, Math.max(0, v));
-const outExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 
 /* ------------------------------------------------------------------ shapes */
 
@@ -181,8 +153,15 @@ class Mesh {
       [[A[i], a], [A[i + 1], b], [B[i + 1], b], [A[i], a], [B[i + 1], b], [B[i], a]].forEach(v => this.put(v[0], v[1], o, 0, 0, 0));
     }
   }
-  /* A copy of ready-made vertices, moved. */
-  stamp(data, x, y) { for (let i = 0; i < data.length; i += STRIDE) { this.v.push(data[i] + x, data[i + 1] + y); for (let k = 2; k < STRIDE; k++) this.v.push(data[i + k]); } }
+  /* A copy of the vertices from a to b, turned about the centre: on groups `shift` further on and, given an
+     axis, with that axis wherever the piece had one. The machine is the same few pieces turned round. */
+  spun(a, b, angle, shift, axis) {
+    const c = Math.cos(angle), s = Math.sin(angle), v = this.v;
+    for (let i = a; i < b; i += STRIDE) {
+      const x = v[i], y = v[i + 1], nx = v[i + 3], ny = v[i + 4], p = v[i + 8], q = v[i + 9];
+      v.push(x * c - y * s, x * s + y * c, v[i + 2], nx * c - ny * s, nx * s + ny * c, v[i + 5], v[i + 6] + shift, v[i + 7], p * c - q * s, p * s + q * c, axis >= 0 && v[i + 10] >= 0 ? axis : v[i + 10], v[i + 11]);
+    }
+  }
   /* Hangs everything added since `from` on a hinge at p. */
   hinge(from, p) { for (let i = from; i < this.v.length; i += STRIDE) { this.v[i + 8] = p[0]; this.v[i + 9] = p[1]; } }
   /* A domed rivet on a collar. */
@@ -217,17 +196,22 @@ const SLOT = [Math.cos(-0.5), Math.sin(-0.5)];
 /* The machine. Each group moves as one piece: out is the way it arrives from, slip the way it opens. */
 const SWING = 0.36;   // how far a blade swings out on its hinge, in radians
 const MODELS = {};   // rigs with the same chips share one build
-function buildRig(chips) {
+function* buildRig(chips) {
   const m = new Mesh(), groups = [];
   const group = g => groups.push(Object.assign({ out: [0, 0], delay: 0, beat: 0 }, g)) - 1;
   const still = group({ delay: 0.05 });
   m.plate(hexagon(1.12), -0.2, -0.13, 0, { group: still, tone: T.floor });
   // The hub the score plate hangs from. With sockets empty the plate covers one side, so this holds the centre.
   m.plate(disc(0.2, [0, 0], 40), -0.14, -0.075, 0.014, { group: still, tone: T.deep });
+  const built = [];
   for (let q = 0; q < 6; q++) {
     const a = q * Math.PI / 3, dir = [Math.cos(a), Math.sin(a)], along = [-dir[1], dir[0]], d = 0.1 + q * 0.045;
     const w = x => x * 0.57735, bar = (x0, x1) => turn([[x0, -w(x0)], [x1, -w(x1)], [x1, w(x1)], [x0, w(x0)]], a);
-    const base = group({ out: dir, delay: d, beat: q });
+    const base = group({ out: dir, delay: d, beat: q }), fang = group({ out: dir, delay: d + 0.1, slip: along, beat: q });
+    const under = group({ out: dir, delay: d + 0.05, slip: along.map(v => -v), beat: q }), g = group({ out: dir, delay: d + 0.18, gear: true });
+    // Every second side is the same piece a third of a turn round, so two are built and four are copies.
+    if (q > 1) { m.spun(...built[q % 2], (q - q % 2) * Math.PI / 3, (q - q % 2) * 4); yield; continue; }
+    const begin = m.v.length;
     m.plate(bar(0.945, 0.985), -0.16, 0.035, 0.012, { group: base, tone: T.gun });
     m.plate(bar(1.0, 1.036), -0.12, -0.03, 0, { group: base, tone: T.tube, at: turn([[1.018, 0]], a)[0] });
     m.plate(bar(0.985, 1.36), -0.16, -0.058, 0, { group: base, tone: T.deep });
@@ -237,8 +221,8 @@ function buildRig(chips) {
     // Fine teeth round the inner lip, like the bezel of an instrument.
     for (let n = -8; n <= 8; n++) m.plate(lay(box(0.951, n % 4 ? 0.966 : 0.979, n * 0.058 - 0.009, n * 0.058 + 0.009)), 0.03, 0.043, 0.004, at0(base, T.gun));
 
+    yield;
     // The big blade is armour in layers: a dark carrier, a slotted plate, and a raised plate laid over it.
-    const fang = group({ out: dir, delay: d + 0.1, slip: along, beat: q });
     const sweep = curve([1.3, 0.66], [1.1, 0.34], [1.066, -0.07], 14);
     const bite = [[1.333, 0.0], [1.29, 0.02], [1.268, 0.07], [1.268, 0.31], [1.29, 0.375], [1.333, 0.395]];
     m.plate(lay([[1.066, -0.5], [1.115, -0.6], [1.345, -0.72]].concat(odd ? bite : [], [[1.345, 0.745], [1.318, 0.715]], sweep)), -0.05, 0.078, 0.01, at0(fang, T.deep));
@@ -289,8 +273,8 @@ function buildRig(chips) {
       // Two thin lines cross from the armour to the outer edge.
       [0, 0.022].forEach(o => m.sweep(solid(curve([1.32, -0.2 + o], [1.4, -0.21 + o], [1.462, -0.15 + o], 12).map((p, k) => [...p, 0.075 + Math.sin(k / 12 * Math.PI) * 0.03 - k / 12 * 0.055, 0.0075])), 8, at0(base, o ? T.brass : T.hose)));
     }
+    yield;
     // The smaller one under it, with cooling fins. The light runs through the curved cut between them.
-    const under = group({ out: dir, delay: d + 0.05, slip: along.map(v => -v), beat: q });
     const near = curve([1.238, 0.66], [1.092, 0.37], [1.076, 0.03], 14);
     m.plate(lay([[1.062, 0.03], [1.062, 0.575], [1.09, 0.615]].concat(near)), -0.05, 0.04, 0.008, at0(under, T.deep));
     for (let w = 0.12; w < 0.56; w += 0.026) {
@@ -299,9 +283,9 @@ function buildRig(chips) {
     }
     m.plate(lay(sweep.map(p => [p[0] + 0.03, p[1]]).concat(near.slice().reverse().map(p => [p[0] - 0.012, p[1]]))), -0.05, -0.015, 0, at0(base, T.hot));
 
+    yield;
     // The blades. They click round the housing one side at a time. Built as a knife is: a flat dark body, a
     // plunge line where the grind starts, then a bright bevel falling to an edge with no wall under it.
-    const g = group({ out: dir, delay: d + 0.18, gear: true });
     // Each is a list of cuts across it: a point on the back, a point on the edge, where the bevel starts between.
     const blade = (cuts, z, k0, k1) => {
       const wide = c => Math.min(1, Math.hypot(c[2] - c[0], c[3] - c[1]) / 0.07);
@@ -354,22 +338,48 @@ function buildRig(chips) {
       [[1.474, -0.66], [1.55, -0.645], [1.476, -0.53], [1.474, -0.4]].forEach(p => m.rivet(on(p), 0.064, 0.0078, at0(g, T.brass)));
       m.hinge(from, on([1.474, -0.66]));
     }
+    built.push([begin, m.v.length]);
+    yield;
   }
-  SOCKETS.forEach((k, i) => {
-    const dir = SOCKET_DIR[k], a = Math.atan2(dir[1], dir[0]), at = dir.map(v => v * 1.32), delay = 0.34 + i * 0.07;
-    const rail = group({ out: dir, delay: 0.2 });
-    m.plate(turn([[0.03, -0.011], [0.99, -0.011], [0.99, 0.011], [0.03, 0.011]], a), -0.08, -0.05, 0.004, { group: rail, tone: T.rail, axis: i });
-    // The socket: a raised wall round a floor, with three pins the chip sits on.
-    const six = Array.from({ length: 6 }, (_, n) => [1.32 - Math.cos(n * TAU / 6) * 0.196, -Math.sin(n * TAU / 6) * 0.196]), sides = edges(six);
-    const grown = d => inset(six, sides, -d), lay = pts => turn(pts, a), hole = grown(0.02), rim = grown(0.05);
-    const seat = group({ out: dir, delay });
-    m.plate(lay(hole), -0.05, 0.116, 0, { group: seat, tone: T.ring, axis: i, at });
-    six.forEach((_, n) => { const o = (n + 1) % 6; m.plate(lay([hole[n], rim[n], rim[o], hole[o]]), -0.05, 0.162, 0.008, { group: seat, tone: T.gun, axis: i }); m.rivet(lay([[0, 1].map(v => (hole[n][v] + rim[n][v]) / 2)])[0], 0.16, 0.0085, { group: seat, tone: T.steel }); });
-    [[1.19, 0], [1.45, 0]].forEach(p => m.sweep([[...lay([p])[0], 0.112, 0.024], [...lay([p])[0], 0.122, 0.024], [...lay([p])[0], 0.122, 0.014], [...lay([p])[0], 0.142, 0.012], [...lay([p])[0], 0.146, 0]], 14, { group: seat, tone: T.brass }));
-    const outer = grown(-0.014), inner = grown(-0.026);
-    six.forEach((_, n) => { const o = (n + 1) % 6; m.plate(lay([outer[n], inner[n], inner[o], outer[o]]), 0.11, 0.128, 0.004, { group: seat, tone: T.gun }); });
-    [-1, 1].forEach(v => { for (let n = 0; n < 7; n++) m.plate(lay(box(1.236 + n * 0.028, 1.25 + n * 0.028, v * 0.108 - 0.012, v * 0.108 + 0.012)), 0.112, 0.121, 0.003, { group: seat, tone: T.brass }); });
-    m.plate(lay(hexagon(0.045, [1.32, 0])), 0.112, 0.124, 0.005, { group: seat, tone: T.gun });
+  // The sockets are one piece turned round, so one is built and five are copies. Each keeps its own four groups:
+  // rail, seat, and a clamp either side.
+  const holds = SOCKETS.map((k, i) => {
+    const out = SOCKET_DIR[k], a = Math.atan2(out[1], out[0]), delay = 0.34 + i * 0.07;
+    return [group({ out, delay: 0.2 }), group({ out, delay })].concat([-1, 1].map(way => group({ out, delay: delay - 0.05, slip: turn([[0, way]], a)[0], beat: i, axis: i })));
+  });
+  let made;
+  for (const [i, k] of SOCKETS.entries()) {
+    const dir = SOCKET_DIR[k], a = Math.atan2(dir[1], dir[0]), at = dir.map(v => v * 1.32), lay = pts => turn(pts, a);
+    if (i) m.spun(...made, i * TAU / 6, i * 4, i);
+    else {
+      const begin = m.v.length, hold = holds[0], rail = hold[0], seat = hold[1];
+      m.plate(turn([[0.03, -0.011], [0.99, -0.011], [0.99, 0.011], [0.03, 0.011]], a), -0.08, -0.05, 0.004, { group: rail, tone: T.rail, axis: i });
+      // The socket: a raised wall round a floor, with three pins the chip sits on.
+      const six = Array.from({ length: 6 }, (_, n) => [1.32 - Math.cos(n * TAU / 6) * 0.196, -Math.sin(n * TAU / 6) * 0.196]), sides = edges(six);
+      const grown = d => inset(six, sides, -d), hole = grown(0.02), rim = grown(0.05);
+      m.plate(lay(hole), -0.05, 0.116, 0, { group: seat, tone: T.ring, axis: i, at });
+      six.forEach((_, n) => { const o = (n + 1) % 6; m.plate(lay([hole[n], rim[n], rim[o], hole[o]]), -0.05, 0.162, 0.008, { group: seat, tone: T.gun, axis: i }); m.rivet(lay([[0, 1].map(v => (hole[n][v] + rim[n][v]) / 2)])[0], 0.16, 0.0085, { group: seat, tone: T.steel }); });
+      [[1.19, 0], [1.45, 0]].forEach(p => m.sweep([[...lay([p])[0], 0.112, 0.024], [...lay([p])[0], 0.122, 0.024], [...lay([p])[0], 0.122, 0.014], [...lay([p])[0], 0.142, 0.012], [...lay([p])[0], 0.146, 0]], 14, { group: seat, tone: T.brass }));
+      const outer = grown(-0.014), inner = grown(-0.026);
+      six.forEach((_, n) => { const o = (n + 1) % 6; m.plate(lay([outer[n], inner[n], inner[o], outer[o]]), 0.11, 0.128, 0.004, { group: seat, tone: T.gun }); });
+      [-1, 1].forEach(v => { for (let n = 0; n < 7; n++) m.plate(lay(box(1.236 + n * 0.028, 1.25 + n * 0.028, v * 0.108 - 0.012, v * 0.108 + 0.012)), 0.112, 0.121, 0.003, { group: seat, tone: T.brass }); });
+      m.plate(lay(hexagon(0.045, [1.32, 0])), 0.112, 0.124, 0.005, { group: seat, tone: T.gun });
+      // Two clamps cut from the same hexagon, so every edge runs parallel to the badge. Each is broad
+      // where it starts and comes to a point the way the machine turns.
+      [0, 3].forEach(h => {
+        const near = grown(0.06), far = grown(0.118), at6 = n => (n + h) % 6;
+        const on = (pts, n, t) => [0, 1].map(q => mix(pts[at6(n)][q], pts[at6(n + 1)][q], t));
+        const shape = [on(near, 0, 0.42), on(far, 0, 0.5), far[at6(1)], far[at6(2)], on(near, 2, 0.8), near[at6(2)], near[at6(1)]];
+        const clamp = hold[h ? 3 : 2], o = { group: clamp, tone: T.steel, axis: i };
+        m.plate(lay(soft(shape, 0.012)), -0.05, 0.125, 0.013, o);
+        // A darker strap over the long run, a pivot bolt at each bend.
+        const mid = (n, t, k) => { const p = on(near, n, t), q = on(far, n, t); return [0, 1].map(v => mix(p[v], q[v], k)); };
+        m.plate(lay(soft([mid(1, 0.2, 0.14), mid(1, 0.2, 0.86), mid(1, 0.8, 0.86), mid(1, 0.8, 0.14)], 0.008)), 0.118, 0.142, 0.007, { group: clamp, tone: T.gun });
+        for (let n = 0; n < 5; n++) { const t = 0.32 + n * 0.09; m.plate(lay([mid(1, t - 0.014, 0.28), mid(1, t - 0.014, 0.72), mid(1, t + 0.014, 0.72), mid(1, t + 0.014, 0.28)]), 0.138, 0.15, 0.004, { group: clamp, tone: T.steel }); }
+        [mid(1, 0.04, 0.5), mid(1, 0.96, 0.5)].forEach(p => m.rivet(lay([p])[0], 0.125, 0.0125, { group: clamp, tone: T.brass }));
+      });
+      made = [begin, m.v.length];
+    }
     // The chip: a cap and the face that carries the letter. It drops in from above.
     if (chips.includes(k)) {
       const chip = group({ delay: 0.95 + chips.indexOf(k) * 0.13, chip: i });
@@ -382,23 +392,21 @@ function buildRig(chips) {
       }
       m.plate(steps[4][0].map(p => [p[0], p[1]]), 0.2, 0.217, 0.005, { group: chip, tone: T.pad, axis: i, at });
     }
-    // Two clamps cut from the same hexagon, so every edge runs parallel to the badge. Each is broad
-    // where it starts and comes to a point the way the machine turns.
-    [0, 3].forEach(h => {
-      const near = grown(0.06), far = grown(0.118), at6 = n => (n + h) % 6;
-      const on = (pts, n, t) => [0, 1].map(q => mix(pts[at6(n)][q], pts[at6(n + 1)][q], t));
-      const shape = [on(near, 0, 0.42), on(far, 0, 0.5), far[at6(1)], far[at6(2)], on(near, 2, 0.8), near[at6(2)], near[at6(1)]];
-      const slip = turn([[0, h ? 1 : -1]], a)[0];
-      const clamp = group({ out: dir, delay: delay - 0.05, slip, beat: i, axis: i }), o = { group: clamp, tone: T.steel, axis: i };
-      m.plate(lay(soft(shape, 0.012)), -0.05, 0.125, 0.013, o);
-      // A darker strap over the long run, a pivot bolt at each bend.
-      const mid = (n, t, k) => { const p = on(near, n, t), q = on(far, n, t); return [0, 1].map(v => mix(p[v], q[v], k)); };
-      m.plate(lay(soft([mid(1, 0.2, 0.14), mid(1, 0.2, 0.86), mid(1, 0.8, 0.86), mid(1, 0.8, 0.14)], 0.008)), 0.118, 0.142, 0.007, { group: clamp, tone: T.gun });
-      for (let n = 0; n < 5; n++) { const t = 0.32 + n * 0.09; m.plate(lay([mid(1, t - 0.014, 0.28), mid(1, t - 0.014, 0.72), mid(1, t + 0.014, 0.72), mid(1, t + 0.014, 0.28)]), 0.138, 0.15, 0.004, { group: clamp, tone: T.steel }); }
-      [mid(1, 0.04, 0.5), mid(1, 0.96, 0.5)].forEach(p => m.rivet(lay([p])[0], 0.125, 0.0125, { group: clamp, tone: T.brass }));
-    });
-  });
+    yield;
+  }
   return { data: new Float32Array(m.v), groups };
+}
+/* Settles when test() is true, looking again every few milliseconds. A question the card has to stop and
+   answer is what freezes a page, so these are only ever the kind it answers at once. */
+const until = test => new Promise(go => { const ask = () => (test() ? go() : setTimeout(ask, 8)); ask(); });
+/* Runs a build in short slices, so no frame waits on it. */
+async function sliced(build) {
+  for (let r = {}; !r.done;) {
+    const t = performance.now();
+    do r = build.next(); while (!r.done && performance.now() - t < 10);
+    if (r.done) return r.value;
+    await new Promise(setTimeout);
+  }
 }
 
 /* ------------------------------------------------------------------ shaders */
@@ -541,11 +549,6 @@ void main(){
   else if (vTone == ${T.hose}) { f0 = vec3(.03, .034, .045); ro = .46; dif = .06; ao = max(ao, .5);
   }
   else if (vTone == ${T.steel}) { f0 = vec3(.2, .235, .31) * (.8 + brush * .3) * (vAxis >= 0 ? .5 : 1.); ro = .24 + brush * .14; dif = .03; }
-  else if (vTone == ${T.mesh}) {
-    f0 = vec3(.04, .05, .078); ro = .42;
-    vec2 q = vRig.xy * 27.; q.x += mod(floor(q.y), 2.) * .5; float h = length(fract(q) - .5);
-    if (top) f0 *= mix(1., .4, 1. - smoothstep(.24, .34, h));
-  }
   else if (vTone == ${T.pad}) { f0 = mix(vec3(.05, .064, .098) * (.96 + grit * .08), uTint[max(vAxis, 0)] * .16, g); ro = .3; }
   else if (vTone == ${T.white}) {
     f0 = vec3(.9, .92, .95) * (.86 + brush * .16); ro = .34 + brush * .16; dif = .15; ao = 1.;
@@ -644,30 +647,29 @@ class RigGL {
     const gl = this.gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
     if (!gl) throw new Error('no webgl2');
     this.rig = rig;
-    this.static = rig.model.data.length / STRIDE;
-    const make = (v, f) => {
-      const p = gl.createProgram();
+    // The five programs compile off the main thread where the browser allows it. Nothing is asked of one
+    // until it is done, because asking is what makes the whole page wait.
+    const par = gl.getExtension('KHR_parallel_shader_compile'), progs = {};
+    [['shadow', GLSL.move + GLSL.shadowV, GLSL.shadowF], ['scene', GLSL.move + GLSL.sceneV, GLSL.sceneF], ['spin', GLSL.fullV, GLSL.spinF], ['blur', GLSL.fullV, GLSL.blurF], ['last', GLSL.fullV, GLSL.lastF]].forEach(([name, v, f]) => {
+      const p = progs[name] = gl.createProgram();
       [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].forEach(s => { const o = gl.createShader(s[0]); gl.shaderSource(o, GLSL.head + s[1]); gl.compileShader(o); gl.attachShader(p, o); });
       gl.linkProgram(p);
+    });
+    this.ready = until(() => !par || gl.isContextLost() || Object.values(progs).every(p => gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR))).then(() => Object.entries(progs).forEach(([name, p]) => {
+      if (gl.isContextLost()) return;
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p));
       const u = {};
       for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); }
-      return { p, u };
-    };
-    this.shadow = make(GLSL.move + GLSL.shadowV, GLSL.shadowF);
-    this.scene = make(GLSL.move + GLSL.sceneV, GLSL.sceneF);
-    this.spin = make(GLSL.fullV, GLSL.spinF);
-    this.blur = make(GLSL.fullV, GLSL.blurF);
-    this.last = make(GLSL.fullV, GLSL.lastF);
-    const vao = data => {
+      this[name] = { p, u };
+    }));
+    this.vao = data => {
       const v = gl.createVertexArray(), b = gl.createBuffer();
       gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, data, data.length ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
       [[3, 0], [3, 3], [4, 6], [2, 10]].forEach((a, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, a[0], gl.FLOAT, false, STRIDE * 4, a[1] * 4); });
       return { v, b };
     };
-    this.body = vao(new Float32Array(0));
-    this.fixed = vao(rig.model.data);
+    this.body = this.vao(new Float32Array(0));
     this.none = gl.createVertexArray();
     // Shadow map.
     this.shTex = gl.createTexture(); this.shFb = gl.createFramebuffer();
@@ -683,7 +685,14 @@ class RigGL {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hiFb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.hiTex, 0);
     this.ink = gl.createTexture();
-    this.letters();
+  }
+  /* The machine's own geometry, which never changes, and the letters in whatever font is in by now. */
+  load(data) { this.fixed = this.vao(data); this.static = data.length / STRIDE; this.letters(); }
+  /* Settles when the card has finished everything sent so far. */
+  idle() {
+    const gl = this.gl, mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return new Promise(setTimeout).then(() => until(() => gl.isContextLost() || gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED));
   }
   /* The letters, as a strip the pads read from. */
   letters() {
@@ -748,8 +757,7 @@ class RigGL {
       [[this.fixed, this.static], [this.body, f.body.length / STRIDE]].forEach(b => { gl.bindVertexArray(b[0].v); gl.drawArrays(gl.TRIANGLES, 0, b[1]); });
     };
     const common = p => { gl.useProgram(p.p); gl.uniform4fv(p.u.uGroup, f.groups); gl.uniform2f(p.u.uGear, Math.cos(f.gear), Math.sin(f.gear)); gl.uniform2f(p.u.uOpen, Math.cos(f.open), Math.sin(f.open)); gl.uniformMatrix3fv(p.u.uS, false, f.S); gl.uniform1fv(p.u.uWheel, f.wheels); };
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.body.b);
-    gl.bufferData(gl.ARRAY_BUFFER, f.body, gl.DYNAMIC_DRAW);
+    if (this.sent !== f.body) { gl.bindBuffer(gl.ARRAY_BUFFER, this.body.b); gl.bufferData(gl.ARRAY_BUFFER, this.sent = f.body, gl.DYNAMIC_DRAW); }
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb);
     gl.viewport(0, 0, 2048, 2048);
@@ -809,12 +817,13 @@ class RigGL {
 /* opts: scores, keys, tilt and base (radians off square), handles (its points are for dragging),
    dim (how bright the metal is, for a rig that sits behind words) */
 class Rig {
+  static all = [];
+
   constructor(host, opts) {
     this.host = host;
     this.opts = opts;
-    this.keys = opts.keys || RIG_KEYS;
+    this.keys = opts.keys || GAME_AXES;
     this.dirs = SOCKET_DIR;
-    this.model = MODELS[this.keys] || (MODELS[this.keys] = buildRig(this.keys));
     this.want = Object.assign({}, opts.scores);
     this.seated = 0;
     this.at = {}; this.vel = {};
@@ -830,16 +839,9 @@ class Rig {
     this.cv = document.createElement('canvas');
     this.cv.setAttribute('aria-hidden', 'true');
     this.cv.className = 'rig-cv';
-    try { this.gl = new RigGL(this.cv, this); host.append(this.cv); } catch (e) {
-      // No WebGL2: the flat shape says the same thing.
-      if (e.message !== 'no webgl2') console.error(e);
-      this.gl = null;
-      this.flat = document.createElement('div');
-      this.flat.className = 'rig-flat';
-      host.append(this.flat);
-    }
+    this.gl = this.flat = null;
     this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
-    this.cv.addEventListener('webglcontextrestored', () => { this.gl = new RigGL(this.cv, this); this.lost = false; this.size(); this.draw(); });
+    this.cv.addEventListener('webglcontextrestored', () => { this.gl = null; this.wake(); });
     this.aim(1);
     this.size();
     new ResizeObserver(() => { this.size(); this.draw(); }).observe(host);
@@ -853,6 +855,40 @@ class Rig {
     this.job = (dt, now) => this.step(dt, now);
     host._rig = this;
     this.draw();
+    Rig.all.push(this);
+    this.wake();
+  }
+
+  /* Gets the drawing side ready: after the page has painted, one machine at a time, never holding a frame.
+     The geometry is built first, in slices: on a reload the card is still clearing away the page before, and
+     a context asked for then holds everything up until it has. Until the machine is up its space stays
+     empty, and its own arrival starts from the beginning when it is. One that is off screen also waits for
+     a quiet moment, and the next waits until the card has finished with this one. */
+  wake() {
+    Rig.line = (Rig.line || PAINTED).then(async () => {
+      if (this.flat || this.gl) return;
+      try {
+        if (Rig.none || !window.WebGL2RenderingContext) throw new Error('no webgl2');
+        const box = this.host.getBoundingClientRect();
+        if ((box.bottom < 0 || box.top > innerHeight) && window.requestIdleCallback) await new Promise(go => requestIdleCallback(go, { timeout: 600 }));
+        this.model = await (MODELS[this.keys] || (MODELS[this.keys] = sliced(buildRig(this.keys))));
+        const gl = new RigGL(this.cv, this);
+        await gl.ready;
+        if (gl.gl.isContextLost()) return;
+        gl.load(this.model.data);
+        await new Promise(setTimeout);   // a breath between the big steps, so each fits inside a frame or two
+        this.gl = gl; this.lost = false;
+        this.host.append(this.cv);
+        this.size();
+        this.draw();
+        await gl.idle();
+      } catch (e) {
+        // No WebGL2: the flat shape says the same thing, for every machine still waiting.
+        if (e.message !== 'no webgl2') console.error(e);
+        Rig.none = true;
+        Rig.all.forEach(r => { if (!r.gl && !r.flat) { r.flat = document.createElement('div'); r.flat.className = 'rig-flat'; r.host.append(r.flat); r.draw(); } });
+      }
+    });
   }
 
   size() {
@@ -960,9 +996,11 @@ class Rig {
     if (!this.live) return false;
     const f = r => 1 - Math.pow(r, dt);
     // A machine that cannot keep up gets fewer pixels, not fewer frames.
-    this.slow = dt > 0.026 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    this.slow = this.gl && dt > 0.026 ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow > 45 && this.scale > 0.5) { this.scale *= 0.75; this.slow = 0; this.size(); }
-    this.clock += dt; this.since += dt;
+    // The arrival waits for the drawing side, so it is seen from its first frame.
+    if (this.gl) this.clock += dt;
+    this.since += dt;
     if (!MOTION.paused) { this.time += dt; this.click -= dt; }
     // The blades move on by one side now and then, never while the machine itself is turning.
     if (this.click < 0 && !this.spin && Math.abs(this.rollV) < 0.05) { this.gearTo += Math.PI / 3; this.click = 11; }
@@ -997,6 +1035,8 @@ class Rig {
       // A stiff spring, so a new score lands with a small overshoot.
       this.vel[k] += ((this.want[k] - this.at[k]) * 190 - this.vel[k] * 17) * dt;
       this.at[k] += this.vel[k] * dt;
+      // Comes to a dead stop, so a machine at rest has nothing to rebuild.
+      if (Math.abs(this.want[k] - this.at[k]) < 1e-4 && Math.abs(this.vel[k]) < 1e-3) { this.at[k] = this.want[k]; this.vel[k] = 0; }
       this.glow[k] += ((this.hot === k ? 1 : 0) - this.glow[k]) * f(0.002);
     });
     this.draw(dt);
@@ -1027,11 +1067,13 @@ class Rig {
     lathe([[0.092, 1.1], [0.092, 0.9]], 28, T.deep);
     lathe(Array.from({ length: 7 }, (_, q) => { const t = q / 6 * Math.PI / 2; return [0.09 + Math.sin(t) * s * 0.62, Math.cos(t)]; }), 24, T.point);
     [0, 1, 2].forEach(q => m.plate(turn(soft([[s * 0.86, -s * 0.13], [s * 1.5, -s * 0.24], [s * 1.5, s * 0.24], [s * 0.86, s * 0.13]], s * 0.08), a + q * TAU / 3 + Math.PI / 3), 0.085, 0.112 + s * 0.22, 0.008, { group: 0, tone: T.gun }));
-    return all[id] = m.v;
+    return all[id] = new Float32Array(m.v);
   }
 
   /* What changes with the score: the white plate, its points, and any sparks in the air. */
   body(grow) {
+    const key = this.sparks.length ? '' : [grow, this.held].concat(this.keys.map(k => this.at[k])).join();
+    if (key && this.made && this.made.key === key) return this.made;
     // An axis with no chip has no score, so the plate only just wraps the hub on that side.
     const m = new Mesh(), N = 6, o = { group: 0, tone: T.white }, has = k => this.keys.includes(k);
     const r = SOCKETS.map(k => (has(k) ? Math.max(0.03, this.at[k] / 10) : 0.13) * grow);
@@ -1061,11 +1103,10 @@ class Rig {
     const k = grow * 0.74, cap = (path, tone) => m.sweep(path.map(p => [0, 0, p[0], p[1] * k]), 28, { group: 0, tone });
     cap([[0.2, 0.082], [0.292, 0.082], [0.3, 0.075], [0.3, 0.058], [0.282, 0.054]], T.steel);
     cap([[0.282, 0.056], [0.282, 0.03]], T.deep); cap([[0.28, 0.034], [0.296, 0.031], [0.302, 0.02], [0.302, 0]], T.steel);
-    const lamps = [];
+    const lamps = [], knobs = [];
     SOCKETS.forEach((k, i) => {
       if (!has(k)) return;
-      const s = this.held === k ? 0.1 : this.opts.handles ? 0.078 : 0.04;
-      m.stamp(this.knob(i, s), tip[i][0], tip[i][1]);
+      knobs.push([this.knob(i, this.held === k ? 0.1 : this.opts.handles ? 0.078 : 0.04), tip[i]]);
       lamps.push(tip[i][0], tip[i][1], 0.19, grow);
     });
     while (lamps.length < 24) lamps.push(0, 0, 0, 0);
@@ -1074,7 +1115,15 @@ class Rig {
       const q = [[s.x + x * k, s.y + y * k], [s.x - y * w, s.y + x * w], [s.x - x * k, s.y - y * k], [s.x + y * w, s.y - x * w]];
       [0, 1, 2, 0, 2, 3].forEach(i => m.put([q[i][0], q[i][1], 0.12], [0, 0, 1], { group: 0, tone: T.spark }, 1 - s.t / s.life, 0));
     });
-    return { data: new Float32Array(m.v), lamps };
+    // Each point is a ready-made piece, copied in and moved to its corner.
+    const data = new Float32Array(m.v.length + knobs.reduce((n, q) => n + q[0].length, 0));
+    data.set(m.v);
+    let at = m.v.length;
+    knobs.forEach(([made, p]) => {
+      data.set(made, at);
+      for (const end = at + made.length; at < end; at += STRIDE) { data[at] += p[0]; data[at + 1] += p[1]; }
+    });
+    return this.made = { key, data, lamps };
   }
 
   draw(dt) {
@@ -1094,12 +1143,12 @@ class Rig {
     // Columns: where the rig's own x, y and z point once it is rolled and tilted.
     const col = (X, Y, Z) => { const z = -X * sy + Z * cy; return [X * cy + Z * sy, Y * cp - z * sp, Y * sp + z * cp]; };
     this.R = [].concat(col(cr, sr, 0), col(-sr, cr, 0), col(0, 0, 1));
-    if (!this.gl) {
+    if (this.flat) {
       const pose = this.keys.map(k => Math.round(this.at[k])).join();
       if (this.pose !== pose) { this.pose = pose; this.flat.innerHTML = shapeSvg(this.at, true); }
       return;
     }
-    if (this.lost) return;
+    if (!this.gl || this.lost) return;
     // Blur is the turn made while a slow shutter would be open.
     if (dt) this.arc = this.was === null ? 0 : Math.max(-1.1, Math.min(1.1, (roll - this.was) / dt * 0.03));
     else this.arc = 0;
@@ -1124,7 +1173,7 @@ class Rig {
     });
     this.model.groups.forEach((g, i) => {
       if (g.chip !== undefined) return;
-      const come = outExpo(clamp01((this.clock - g.delay) / 0.75)), push = (1 - come) * 1.5 + (g.kick ? kick : 0);
+      const come = outExpo(clamp01((this.clock - g.delay) / 0.75)), push = (1 - come) * 1.5;
       // The armour breathes a little at rest and jumps open on a slam or when its axis is lit.
       const gap = g.slip ? 0.006 + 0.006 * Math.sin(this.time * 1.1 + g.beat) + kick * 0.3 + (g.axis === undefined ? 0 : (this.glow[SOCKETS[g.axis]] || 0) * 0.045 + (1 - chip[g.axis]) * 0.035) : 0;
       G[i * 4] = g.out[0] * push + (gap ? g.slip[0] * gap : 0);
@@ -1168,15 +1217,3 @@ function invert(m) {
   return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map(v => v * t);
 }
 
-/* The same shape flat, for a row of games. */
-function shapeSvg(scores, letters) {
-  const P = RIG_KEYS.map(k => RIG_DIR[k].map(d => +(d * scores[k] * 10).toFixed(1)));
-  const ring = r => 'M0 ' + -r + 'L' + r + ' 0L0 ' + r + 'L' + -r + ' 0Z';
-  const pad = letters ? 128 : 104;
-  return '<svg class="shape" viewBox="' + [-pad, -pad, pad * 2, pad * 2].join(' ') + '" aria-hidden="true" focusable="false">' +
-    '<path class="sh-ring" d="' + ring(100) + '"/><path class="sh-seven" d="' + ring(70) + '"/>' +
-    '<path class="sh-ring" d="M0 -100V100M-100 0H100"/><g class="sh-body">' +
-    P.map((p, i) => '<path class="f' + i + '" d="M0 0L' + p.join(' ') + 'L' + P[(i + 1) % 4].join(' ') + 'Z"/>').join('') + P.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="6.5"/>').join('') + '</g>' +
-    (letters ? RIG_KEYS.map(k => '<text data-k="' + k + '" x="' + RIG_DIR[k][0] * 117 + '" y="' + (RIG_DIR[k][1] * 115 + 7) + '">' + k.toUpperCase() + '</text>').join('') : '') +
-    '</svg>';
-}

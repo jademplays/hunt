@@ -1,4 +1,5 @@
-/* Rendering for every page. Content comes from data.js and reviews.js, drawing from mark.js. */
+/* Rendering for every page. Content comes from data.js and reviews.js, drawing from mark.js and, where a
+   page has a machine, rig.js. */
 
 const GAME_AXES = ['h', 'u', 'n', 't'];
 const ALL_AXES = ['h', 'u', 'n', 't', 'e', 'r'];
@@ -32,6 +33,49 @@ function nearest(scores, skip, count) {
 }
 
 PHONE.addEventListener('change', () => document.querySelectorAll('.mark').forEach(el => el._mark.fit()));
+
+/* One pointer and one clock for the page. */
+const PTR = { x: 0.35, y: -0.45 };
+addEventListener('pointermove', e => {
+  PTR.x = e.clientX / innerWidth * 2 - 1;
+  PTR.y = e.clientY / innerHeight * 2 - 1;
+}, { passive: true });
+
+const MOTION = { paused: false, jobs: new Set(), on: false };
+function runJob(fn) {
+  MOTION.jobs.add(fn);
+  if (MOTION.on) return;
+  MOTION.on = true;
+  let last = performance.now();
+  const loop = now => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    MOTION.jobs.forEach(j => { if (j(dt, now) === false) MOTION.jobs.delete(j); });
+    if (MOTION.jobs.size) requestAnimationFrame(loop); else MOTION.on = false;
+  };
+  requestAnimationFrame(loop);
+}
+/* Settles once the page has been painted and a second frame is on its way. Heavy work waits for it, so the
+   words are never held up, and the card has finished clearing away the page before when it is asked for more. */
+const PAINTED = new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))));
+
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const outExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+
+/* The radar's shape drawn flat, for a row of games, and in place of the machine where there is no WebGL2. */
+const FLAT_DIR = { h: [0, -1], u: [1, 0], n: [0, 1], t: [-1, 0] };
+function shapeSvg(scores, letters) {
+  const P = GAME_AXES.map(k => FLAT_DIR[k].map(d => +(d * scores[k] * 10).toFixed(1)));
+  const ring = r => 'M0 ' + -r + 'L' + r + ' 0L0 ' + r + 'L' + -r + ' 0Z';
+  const pad = letters ? 128 : 104;
+  return '<svg class="shape" viewBox="' + [-pad, -pad, pad * 2, pad * 2].join(' ') + '" aria-hidden="true" focusable="false">' +
+    '<path class="sh-ring" d="' + ring(100) + '"/><path class="sh-seven" d="' + ring(70) + '"/>' +
+    '<path class="sh-ring" d="M0 -100V100M-100 0H100"/><g class="sh-body">' +
+    P.map((p, i) => '<path class="f' + i + '" d="M0 0L' + p.join(' ') + 'L' + P[(i + 1) % 4].join(' ') + 'Z"/>').join('') + P.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="6.5"/>').join('') + '</g>' +
+    (letters ? GAME_AXES.map(k => '<text data-k="' + k + '" x="' + FLAT_DIR[k][0] * 117 + '" y="' + (FLAT_DIR[k][1] * 115 + 7) + '">' + k.toUpperCase() + '</text>').join('') : '') +
+    '</svg>';
+}
 
 /* The one button. Its face is a set of shutters; hovering opens them onto a picture. */
 const button = (href, label, slug, id) =>
@@ -114,9 +158,12 @@ function visor(host) {
     const line = 'M' + edge.map(p => p.join(' ')).join('L');
     pane.style.clipPath = 'polygon(0 0,' + edge.map(p => p[0] + 'px ' + (p[1] + 1) + 'px').join() + ',100% 0)';
     host.querySelectorAll('path').forEach(p => p.setAttribute('d', line));
-    if (!lens) return;
+    if (lens) PAINTED.then(() => bend(w, h, edge));
+  };
+  const bend = (w, h, edge) => {
+    if (was !== w + 'x' + h) return;   // resized again while it waited
     // Half size is plenty for a smooth map.
-    const W = Math.ceil(w / 2), H = Math.ceil(h / 2), c = document.createElement('canvas'), g = c.getContext('2d'), rim = 24;
+    const W = Math.ceil(w / 2), H = Math.ceil(h / 2), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), rim = 24;
     c.width = W; c.height = H;
     const d = g.createImageData(W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -342,7 +389,7 @@ function buildHero() {
     on = k;
     m.look(k);
     rig.hot = k;
-    if (!ANIMATE) { RIG_KEYS.forEach(q => { rig.glow[q] = q === k ? 1 : 0; }); rig.draw(); }
+    if (!ANIMATE) { GAME_AXES.forEach(q => { rig.glow[q] = q === k ? 1 : 0; }); rig.draw(); }
     if (!k) { line(); return; }
     $('hero-line').innerHTML = '<b data-s="' + scoreStep(now.scores[k]) + '">' + now.scores[k] + '</b> ' + esc(AXIS[k].name) + '. ' + esc(AXIS[k].what) + '.';
   };
