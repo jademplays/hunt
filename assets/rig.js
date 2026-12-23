@@ -991,10 +991,11 @@ class Rig {
         await gl.idle();
         this.up = true;
       } catch (e) {
-        // No WebGL2: the flat shape says the same thing, for every machine still waiting.
+        // No 3D here: a picture of the machine stands in, for every one still waiting.
         if (e.message !== 'no webgl2') console.error(e);
         Rig.none = true;
-        Rig.all.forEach(r => { if (!r.gl && !r.flat) { r.flat = document.createElement('div'); r.flat.className = 'rig-flat'; r.host.append(r.flat); r.draw(); } });
+        document.documentElement.classList.add('no-3d');
+        Rig.all.forEach(r => { if (!r.gl && !r.flat) r.still(); });
       } finally { Rig.making--; }
     });
   }
@@ -1057,7 +1058,7 @@ class Rig {
   /* Let it rip. It winds back, lets go, wobbles wider as it slows, and locks square.
      turns is signed: a flick sets how many and which way. */
   rip(turns) {
-    if (!ANIMATE || MOTION.paused || this.spin) return;
+    if (!ANIMATE || MOTION.paused || this.spin || this.flat) return;
     this.turns = typeof turns === 'number' ? turns : 5;
     this.lasts = 1.7 + Math.abs(this.turns) * 0.24;
     this.from = this.hand;
@@ -1263,11 +1264,7 @@ class Rig {
     // Columns: where the rig's own x, y and z point once it is rolled and tilted.
     const col = (X, Y, Z) => { const z = -X * sy + Z * cy; return [X * cy + Z * sy, Y * cp - z * sp, Y * sp + z * cp]; };
     this.R = [].concat(col(cr, sr, 0), col(-sr, cr, 0), col(0, 0, 1));
-    if (this.flat) {
-      const pose = this.keys.map(k => Math.round(this.at[k])).join();
-      if (this.pose !== pose) { this.pose = pose; this.flat.innerHTML = shapeSvg(this.at, true); }
-      return;
-    }
+    if (this.flat) { this.plate(); return; }
     if (!this.gl || this.lost) return;
     // Blur is the turn made while a slow shutter would be open.
     if (dt) this.arc = this.was === null ? 0 : Math.max(-1.1, Math.min(1.1, (roll - this.was) / dt * 0.03));
@@ -1312,6 +1309,59 @@ class Rig {
       heat: outExpo(clamp01((this.clock - 0.85) / 0.9)) * (1 + 0.35 * this.kick),
       view: [this.unit * 2 / this.w, this.unit * 2 / this.h],
     });
+  }
+
+  /* Where 3D will not run: a picture of the real machine (tools/make-stills.cjs) with the score drawn over it. */
+  still() {
+    this.flat = document.createElement('div');
+    this.flat.className = 'rig-flat';
+    this.flat.innerHTML = '<img alt="" src="assets/still-' + this.host.id + '.webp"><svg aria-hidden="true" focusable="false"></svg>';
+    this.host.append(this.flat);
+    this.draw();
+  }
+  /* The white plate as the picture's camera would see it: six facets, each lit by the way it faces. */
+  plate() {
+    const [yaw, pitch] = this.opts.base || [0, 0], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const turned = (X, Y, Z) => { const z = -X * sy + Z * cy; return [X * cy + Z * sy, Y * cp - z * sp, Y * sp + z * cp]; };
+    this.R = [].concat(turned(1, 0, 0), turned(0, 1, 0), turned(0, 0, 1));
+    this.back = 0; this.fit();
+    const key = [this.w, this.h, this.held, this.hot].concat(this.keys.map(k => this.at[k].toFixed(2))).join();
+    if (this.pose === key) return;
+    this.pose = key;
+    const put = (x, y, z) => this.place(x, y, z).slice(0, 2).map(v => v.toFixed(1)).join(' '), poly = (pts, fill) => '<path d="M' + pts.map(p => put(...p)).join('L') + 'Z" fill="' + fill + '"/>';
+    const has = k => this.keys.includes(k), at = SOCKETS.map(k => { const r = has(k) ? Math.max(0.03, this.at[k] / 10) : 0.13; return this.dirs[k].map(d => d * r); });
+    const lamp = [0.42, -0.62, 0.66], dim = this.opts.dim ? 0.86 : 1;
+    const grey = (a, b, c, add) => {
+      const u = a.map((v, i) => v - c[i]), v = b.map((q, i) => q - c[i]);
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n) * Math.sign(n[2]) || 1; n = n.map(q => q / l);
+      const t = turned(...n), k = Math.max(0, t[0] * lamp[0] + t[1] * lamp[1] + t[2] * lamp[2]);
+      const g = Math.min(252, (148 + 112 * k + add) * dim);
+      return 'rgb(' + [g * 0.965, g * 0.98, g].map(Math.round).join() + ')';
+    };
+    const ring = (f, up) => at.map(p => [p[0] * f, p[1] * f, 0.27 - 0.17 * f + up]);
+    const lip = ring(1, 0), step = ring(0.58, 0), top = ring(0.56, 0.02), hub = [0, 0, 0.29], u = this.unit;
+    let s = '<g style="filter:drop-shadow(0 ' + (u * 0.03).toFixed(1) + 'px ' + (u * 0.05).toFixed(1) + 'px rgba(0,0,0,.75))">' + poly(at.map(p => [p[0] * 1.03, p[1] * 1.03, -0.01]), '#1b2233');
+    const pair = (i, f) => { const j = (i + 1) % 6; return f(i, j); };
+    for (let i = 0; i < 6; i++) s += pair(i, (a, b) => poly([lip[a], lip[b], step[b], step[a]], grey(lip[a], lip[b], step[a], 0)));
+    s += poly(step, '#2a3142');
+    for (let i = 0; i < 6; i++) s += pair(i, (a, b) => poly([top[a], top[b], hub], grey(top[a], top[b], hub, 10)));
+    s += '</g>';
+    const spot = (p, r, fill) => { const c = this.place(...p); return '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="' + (r * u).toFixed(1) + '" fill="' + fill + '"/>'; };
+    s += spot([0, 0, 0.3], 0.055, '#8d97aa') + spot([0, 0, 0.3], 0.036, '#1b2233') + spot([0, 0, 0.3], 0.018, '#aab4c6');
+    SOCKETS.forEach((k, i) => {
+      if (!has(k)) return;
+      const r = this.held === k ? 0.1 : this.opts.handles ? 0.078 : 0.04, p = [at[i][0], at[i][1], 0.12];
+      s += spot(p, r * 1.5, '#39435a') + spot(p, r * 1.18, '#0d1220') + spot(p, r, this.opts.dim ? '#c46a2c' : '#ff8c42') + spot([p[0] - r * 0.25, p[1] - r * 0.3, 0.12], r * 0.36, 'rgba(255,236,214,.75)');
+      // The axis being talked about: its badge takes its colour.
+      if (this.hot === k) {
+        const d = this.dirs[k], six = Array.from({ length: 6 }, (_, n) => [d[0] * 1.32 + Math.cos((n / 6 - 0.25) * TAU) * 0.15, d[1] * 1.32 + Math.sin((n / 6 - 0.25) * TAU) * 0.15, 0.17]), c = this.place(d[0] * 1.32, d[1] * 1.32, 0.17);
+        s += poly(six, 'rgb(' + RIG_TINT[k].join() + ')') + '<text x="' + c[0].toFixed(1) + '" y="' + (c[1] + u * 0.066).toFixed(1) + '" font-size="' + (u * 0.185).toFixed(1) + '">' + k.toUpperCase() + '</text>';
+      }
+    });
+    const svg = this.flat.lastChild;
+    svg.setAttribute('viewBox', '0 0 ' + this.w + ' ' + this.h);
+    svg.innerHTML = s;
   }
 
   /* Is this spot out on the rim, past where a score of 10 sits? */

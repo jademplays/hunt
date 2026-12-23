@@ -427,5 +427,20 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 28px; background: v
 
 #axes-rig, #r-rig { cursor: grab; touch-action: pan-y pinch-zoom; }
 .gripping, .gripping * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.rig-flat { position: absolute; inset: 12%; }
-.rig-flat svg { width: 100%; height: 100%; }
+.rig-flat { position: absolute; inset: 0; }
+.rig-flat img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.rig-flat svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rig-flat text { font-family: Archivo, sans-serif; font-weight: 800; text-anchor: middle; fill: #04060e; }
+.no-3d #axes-rig, .no-3d #r-rig, .no-3d #score-rig.on-rim { cursor: default; }
+/* Only where the machine cannot run. */
+.needs-3d { display: none; }
+.no-3d .needs-3d { display: block; margin: 0; white-space: nowrap; }
+.how-open { min-height: 44px; color: var(--orange-lit); text-decoration: underline; text-underline-offset: 4px; }
+#how { width: min(460px, calc(100vw - 40px)); margin: auto; padding: 28px clamp(20px, 5vw, 30px) 24px; text-align: left; color: var(--text); background: #111a2e; border: 0; clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); }
+#how::backdrop { background: rgba(5, 8, 16, 0.78); }
+#how h2 { font-size: 24px; margin: 0 0 14px; }
+#how ol { margin: 0 0 18px; padding-left: 22px; font-size: 16px; line-height: 1.55; }
+#how li { margin-bottom: 10px; }
+.how-at { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.how-at code { flex: 1; min-width: 0; padding: 9px 10px; font: 500 14px 'JetBrains Mono', monospace; background: var(--bg); user-select: all; }
+.how-copy, .how-close { min-height: 44px; padding: 0 16px; font-weight: 700; color: #0a0e1a; background: var(--orange-lit); }

@@ -63,7 +63,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const outExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 
-/* The radar's shape drawn flat, for a row of games, and in place of the machine where there is no WebGL2. */
+/* The radar's shape drawn flat, for a row of games. */
 const FLAT_DIR = { h: [0, -1], u: [1, 0], n: [0, 1], t: [-1, 0] };
 function shapeSvg(scores, letters) {
   const P = GAME_AXES.map(k => FLAT_DIR[k].map(d => +(d * scores[k] * 10).toFixed(1)));
@@ -83,6 +83,25 @@ const button = (href, label, slug, id) =>
   '><span class="btn-face"><span class="btn-text">' + label + '</span></span></a>';
 
 /* ------------------------------------------------------------------ shared */
+
+/* For a browser that cannot run the machine: one line, and the steps for that browser. A page may not open a browser's
+   settings itself, so the address is there to copy. Nothing shows on a phone or in Safari, which have no such switch. */
+function howTo() {
+  const ua = navigator.userAgent, edge = /Edg\//.test(ua), fox = /Firefox\//.test(ua);
+  if (/Mobi|Android|iPhone|iPad/.test(ua) || !(edge || fox || /Chrome\//.test(ua))) return '';
+  const at = (edge ? 'edge' : 'chrome') + '://settings/system';
+  const steps = fox
+    ? ['Open the menu at the top right and choose <b>Settings</b>.', 'Under General, scroll to <b>Performance</b> and untick the recommended settings.', 'Tick <b>Use hardware acceleration when available</b>, then restart Firefox.']
+    : ['Copy this and paste it into a new tab:<span class="how-at"><code>' + at + '</code><button type="button" class="how-copy">Copy</button></span>', 'Turn on <b>Use graphics acceleration when available</b>.', 'Restart the browser when it asks, then come back here.'];
+  document.addEventListener('click', e => {
+    const box = $('how'), r = box.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (e.target.closest('.how-open')) box.showModal();
+    else if ((e.target === box && out) || e.target.closest('.how-close')) box.close();
+    else if (e.target.closest('.how-copy')) navigator.clipboard.writeText(at).then(() => { e.target.textContent = 'Copied'; }, () => getSelection().selectAllChildren(box.querySelector('code')));
+  });
+  return '<p class="needs-3d">Want it to move? <button type="button" class="how-open">Here\'s how</button></p><dialog id="how" aria-labelledby="how-h"><h2 id="how-h">Get the machine moving</h2><ol>' +
+    steps.map(s => '<li>' + s + '</li>').join('') + '</ol><button type="button" class="how-close">Got it</button></dialog>';
+}
 
 function chrome(file) {
   const nav = [
@@ -104,7 +123,7 @@ function chrome(file) {
     '<div><p>A framework for judging games by agency, mastery and discovery.</p>' +
     '<p class="foot-links"><a href="reviews.html">Reviews</a><a href="credits.html">Credits</a><a href="https://www.youtube.com/@JademPlays">Jadem on YouTube</a>' +
     (ANIMATE ? '<button type="button" class="pause">Pause motion</button>' : '') + '</p></div></div>';
-  if (ANIMATE && $('hero-pause')) $('hero-pause').innerHTML = '<button type="button" class="pause">Pause motion</button>';
+  if (ANIMATE && $('hero-pause')) $('hero-pause').innerHTML = '<button type="button" class="pause">Pause motion</button>' + howTo();
   const hex = 'M50 3L91 26.5V73.5L50 97L9 73.5V26.5Z';
   document.body.insertAdjacentHTML('beforeend', '<button type="button" class="to-top" aria-label="Back to top"><svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
     '<path class="tt-plate" d="' + hex + '"/><path class="tt-track" d="' + hex + '"/><path class="tt-run" pathLength="1" d="' + hex + '"/></svg><span>Top</span></button>');
