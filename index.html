@@ -4,105 +4,102 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The HUNT Framework</title>
+<link rel="icon" type="image/png" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <meta name="description" content="Four axes, scored 1 to 10: Handling, Unlocks, Novelty, Tell. A personal framework for judging whether a game gives you something to hunt.">
 <meta property="og:title" content="The HUNT Framework">
-<meta property="og:description" content="Four axes, scored 1 to 10. A personal framework for judging whether a game gives you something to hunt.">
+<meta property="og:description" content="Four axes, scored 1 to 10: Handling, Unlocks, Novelty, Tell. A personal framework for judging whether a game gives you something to hunt.">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/hunt.css?v=19317f18">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css?v=97847047">
 </head>
 <body>
-
-<div data-chrome="top"></div>
-
+<header id="top"></header>
 <main id="main" tabindex="-1">
-
-  <section class="hero" id="hero">
-    <div class="wrap">
-      <div class="hero-in">
-        <div>
-          <h1>THE HUNT FRAMEWORK</h1>
-          <p class="hero-claim"><span>HUNT doesn't ask whether a game is good.</span>
-            <span>It asks whether it gives you something to hunt.</span></p>
-          <p class="hero-sub" id="hero-sub"></p>
-          <div class="hero-axes" id="hero-axes"></div>
-        </div>
-        <div class="featured" id="featured"></div>
+<section class="hero">
+  <div class="comb" id="comb"></div>
+  <div class="hero-rig" id="hero-rig"></div>
+  <div class="wrap">
+    <h1 class="sr-only">The HUNT Framework</h1>
+    <p class="claim"><span>HUNT doesn't ask whether a game is good.</span> <span>It asks whether it gives you something to hunt.</span></p>
+    <div id="hero-mark"></div>
+    <div class="slab" id="hero-slab" aria-hidden="true"></div>
+    <div class="hero-foot">
+      <div>
+        <div id="hero-pick" role="group" aria-label="Show a game"></div>
+        <p id="hero-line"></p>
+        <p class="sr-only" id="hero-say" aria-live="polite"></p>
       </div>
+      <div><div id="hero-go"></div><div id="hero-pause"></div></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="sec" id="dimensions">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="tag">The axes</p>
-        <h2>A game does not need 10s across the board, but imbalances matter</h2>
-      </div>
-      <div id="axes"></div>
+<section id="axes">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Four things a game can hand you</h2>
+      <p>Each is scored from 1 to 10. Every block below is one of the 12 games. Pick a number to see what it means and who landed there.</p>
     </div>
-  </section>
-
-  <section class="sec" id="score">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="tag">Score a game</p>
-        <h2>Put something on the four axes</h2>
-      </div>
-      <div class="scorer" id="scorer"></div>
+    <div class="axes">
+      <div class="axes-side"><div id="axes-rig"></div><p id="axes-name"></p></div>
+      <div id="axes-list"></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="sec" id="patterns">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="tag">Warning patterns</p>
-        <h2>Imbalances that lead to burnout, boredom, or isolation</h2>
-        <p id="highlow"></p>
-      </div>
-      <div class="pattern-wrap">
-        <div class="patterns" id="patterns-list"></div>
-        <p class="rule-note" id="sustain"></p>
-      </div>
+<section id="score">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Score a game</h2>
+      <p>Move the sliders<span class="mouse-only">, or pull a corner of the shape</span>. A letter lights up at 7, where a score counts as high.</p>
     </div>
-  </section>
-
-  <section class="sec" id="philosophy">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="tag">Philosophy</p>
-        <h2>What the scores are for</h2>
-      </div>
-      <div class="creed" id="creed"></div>
+    <div class="scorer">
+      <div id="score-rig"></div>
+      <div class="dials" id="dials"></div>
     </div>
-  </section>
+    <div class="score-out">
+      <h3>Warning pattern</h3>
+      <p id="score-note" aria-live="polite"></p>
+      <h3>Closest shapes</h3>
+      <div class="near" id="score-near"></div>
+    </div>
+  </div>
+</section>
 
+<section id="patterns">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Imbalances that lead to burnout, boredom, or isolation</h2>
+      <p>A game does not need 10s across the board, but imbalances matter. High is 7 or more. Low is 4 or less.</p>
+    </div>
+    <div class="patterns" id="patterns-list"></div>
+    <p class="big" id="sustain"></p>
+  </div>
+</section>
+
+<section id="philosophy">
+  <div class="wrap">
+    <div class="sec-head"><h2>What the scores are for</h2></div>
+    <div class="creed" id="creed"></div>
+  </div>
+</section>
 </main>
-
-<div data-chrome="foot"></div>
-
-<script src="assets/data.js?v=0e64c274"></script>
-<script src="assets/hunt.js?v=1dccc13a"></script>
+<footer id="foot"></footer>
+<script src="assets/data.js?v=e2b500d4"></script>
+<script src="assets/reviews.js?v=6ca0e32e"></script>
+<script src="assets/rig.js?v=dd7a30f2"></script>
+<script src="assets/mark.js?v=c109ef65"></script>
+<script src="assets/site.js?v=02be9220"></script>
 <script>
-  chrome('index.html');
-  pageArt('index.html');
-  document.getElementById('highlow').textContent =
-    'High is ' + THRESHOLD + ' or more. Low is ' + LOW + ' or less.';
-  document.getElementById('sustain').innerHTML =
-    esc(SUSTAIN[0]) + '<b>' + esc(SUSTAIN[1]) + '</b>' +
-    esc(SUSTAIN[2]) + '<b>' + esc(SUSTAIN[3]) + '</b>' + esc(SUSTAIN[4]);
-  document.getElementById('hero-sub').innerHTML = sentenceLines(
-    'Four things a game can hand you, each scored from 1 to 10. The shape of the four is the answer, not the total.');
-
-  buildHeroAxes(document.getElementById('hero-axes'));
-  buildFeatured(document.getElementById('featured'));
-  buildAxes(document.getElementById('axes'));
-  buildScorer(document.getElementById('scorer'));
-  buildPatterns(document.getElementById('patterns-list'));
-  buildCreed(document.getElementById('creed'));
-  armMotion();
+chrome('index.html');
+buildHero();
+buildAxes();
+buildScorer();
+buildPatterns();
+armMotion();
 </script>
-
 </body>
 </html>

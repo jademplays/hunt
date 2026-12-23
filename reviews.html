@@ -3,60 +3,41 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reviews scored against HUNT</title>
-<meta name="description" content="Every game scored on the HUNT axes, sortable by any one of them. Three carry a full review, the rest carry scores only.">
-<meta property="og:title" content="Reviews scored against HUNT">
-<meta property="og:description" content="Every game scored on the HUNT axes, sortable by any one of them.">
+<title>Reviews | HUNT</title>
+<link rel="icon" type="image/png" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="description" content="Twelve games scored on Handling, Unlocks, Novelty and Tell. Three carry a full review.">
+<meta property="og:title" content="Reviews | HUNT">
+<meta property="og:description" content="Twelve games scored on Handling, Unlocks, Novelty and Tell. Three carry a full review.">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/hunt.css?v=19317f18">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css?v=97847047">
 </head>
 <body>
-
-<div data-chrome="top"></div>
-
+<header id="top"></header>
 <main id="main" tabindex="-1">
-
-  <section class="hero">
-    <div class="wrap">
-      <h1>REVIEWS</h1>
-      <p class="hero-claim" id="lede"></p>
-      <p class="hero-sub" id="rev-sub"></p>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="wrap">
-      <div class="field" id="field" role="list"></div>
-      <p class="sr-only" role="status" id="sort-status"></p>
-      <p class="tag" style="margin-top:28px">Still hunting through the backlog</p>
-    </div>
-  </section>
-
+<div class="wrap">
+  <div class="page-head">
+    <h1>Reviews</h1>
+    <p>12 games on the same four axes. The three with pictures have a full review. A letter is bright, or fully open, at 7 or more.</p>
+  </div>
+  <div id="sorts" role="group" aria-label="Sort games"></div>
+  <p class="sr-only" id="sort-say" aria-live="polite"></p>
+  <h2 class="sr-only">All games</h2>
+  <div class="wall" id="wall"></div>
+</div>
 </main>
-
-<div data-chrome="foot"></div>
-
-<script src="assets/data.js?v=0e64c274"></script>
-<script src="assets/hunt.js?v=1dccc13a"></script>
+<footer id="foot"></footer>
+<script src="assets/data.js?v=e2b500d4"></script>
+<script src="assets/rig.js?v=dd7a30f2"></script>
+<script src="assets/mark.js?v=c109ef65"></script>
+<script src="assets/site.js?v=02be9220"></script>
 <script>
-  chrome('reviews.html');
-  pageArt('reviews.html');
-
-  (function () {
-    const done = GAMES.filter(g => g.done).length;
-    document.getElementById('lede').innerHTML = sentenceLines(
-      GAMES.length + ' games on the same four axes. ' + done + ' carry a full review.');
-
-    document.getElementById('rev-sub').innerHTML = sentenceLines(
-      'Click a column to sort by it. Everything is on the same scale, so the columns are comparable straight down the page.');
-
-    wireField(document.getElementById('field'), document.getElementById('sort-status'));
-  })();
-  armMotion();
+chrome('reviews.html');
+buildWall();
+armMotion();
 </script>
-
 </body>
 </html>

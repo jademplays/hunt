@@ -3,52 +3,38 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Credits</title>
-<meta name="description" content="Where the header art on this site comes from, and who made it.">
-<meta name="robots" content="noindex">
+<title>Credits | HUNT</title>
+<link rel="icon" type="image/png" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="description" content="Where the pictures on this site come from.">
+<meta property="og:title" content="Credits | HUNT">
+<meta property="og:description" content="Where the pictures on this site come from.">
+<meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/hunt.css?v=19317f18">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css?v=97847047">
 </head>
 <body>
-
-<div data-chrome="top"></div>
-
+<header id="top"></header>
 <main id="main" tabindex="-1">
-
-  <section class="hero">
-    <div class="wrap">
-      <h1 class="display--sm">CREDITS</h1>
-      <p class="hero-claim"><span>The header art on this site was made by other people.</span>
-        <span>This is who, and where it came from.</span></p>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="wrap">
-      <div class="sec-head">
-        <p class="tag">Header art</p>
-        <h2>Shown alongside writing about the games it comes from</h2>
-        <p>Screenshots and press images of a game belong to the people who made it. They appear
-          here beside a review of that game, which is how games writing has always worked. The
-          Veloren images are public domain and carry no such condition.</p>
-      </div>
-      <div class="credits-list" id="credits"></div>
-    </div>
-  </section>
-
+<div class="wrap">
+  <div class="page-head">
+    <h1>Credits</h1>
+    <p>Where the pictures come from.</p>
+  </div>
+  <div id="credits"></div>
+</div>
 </main>
-
-<div data-chrome="foot"></div>
-
-<script src="assets/data.js?v=0e64c274"></script>
-<script src="assets/hunt.js?v=1dccc13a"></script>
+<footer id="foot"></footer>
+<script src="assets/data.js?v=e2b500d4"></script>
+<script src="assets/rig.js?v=dd7a30f2"></script>
+<script src="assets/mark.js?v=c109ef65"></script>
+<script src="assets/site.js?v=02be9220"></script>
 <script>
-  chrome('credits.html');
-  buildCredits(document.getElementById('credits'));
-  armMotion();
+chrome('credits.html');
+buildCredits();
+armMotion();
 </script>
-
 </body>
 </html>

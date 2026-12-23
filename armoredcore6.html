@@ -4,79 +4,69 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Armored Core 6: Fires of Rubicon scored against HUNT</title>
-<meta name="description" content="Armored Core 6 scored on the HUNT axes: Handling 9, Unlocks 8, Novelty 6, Tell 9.">
+<link rel="icon" type="image/png" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="description" content="Mech combat where keyboard and mouse actually works">
 <meta property="og:title" content="Armored Core 6: Fires of Rubicon scored against HUNT">
-<meta property="og:description" content="Armored Core 6 scored on the HUNT axes: Handling 9, Unlocks 8, Novelty 6, Tell 9.">
-<meta property="og:type" content="article">
+<meta property="og:description" content="Mech combat where keyboard and mouse actually works">
+<meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/hunt.css?v=19317f18">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css?v=97847047">
 </head>
 <body>
-
-<div data-chrome="top"></div>
-
+<header id="top"></header>
 <main id="main" tabindex="-1">
-  <div class="wrap"><a class="back" href="reviews.html">All reviews</a></div>
-
-  <section class="rev-head">
-    <div class="wrap">
-      <h1 id="r-title"></h1>
-      <p class="hero-claim" id="r-line"></p>
-      <div class="rev-scores" id="r-scores"></div>
-      <p class="formula" id="r-formula"></p>
+<section class="rev-head">
+  <div class="wrap">
+    <h1>Armored Core 6: Fires of Rubicon</h1>
+    <p class="rev-line" id="r-line"></p>
+    <div id="r-mark"></div>
+    <div class="rev-shape"><p class="mono" id="r-formula"></p><div id="r-rig"></div></div>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2 class="sr-only">The axes, one at a time</h2>
+    <div class="reads" id="r-axes"></div>
+    <p id="r-note"></p>
+    <div class="reads" id="r-personal"></div>
+  </div>
+</section>
+<section>
+  <div class="wrap story">
+    <div>
+      <h2>My journey</h2>
+      <div class="prose" id="r-journey"></div>
+      <h2>The verdict</h2>
+      <div class="prose" id="r-verdict"></div>
+      <div class="callout" id="r-callout"></div>
     </div>
-  </section>
-
-  <section class="sec">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <p class="tag">The axes</p>
-        <h2>One at a time</h2>
-      </div>
-      <div id="r-axes"></div>
-      <div id="r-personal"></div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <div class="split">
-        <div>
-          <h2 class="sec-head" style="margin-bottom:20px;font-size:clamp(24px,3vw,34px);font-weight:700">My journey</h2>
-          <div class="prose" id="r-journey"></div>
-
-          <h2 style="margin-top:56px;font-size:clamp(24px,3vw,34px);font-weight:700">The verdict</h2>
-          <div class="prose" style="margin-top:16px" id="r-verdict"></div>
-        </div>
-        <aside>
-          <div>
-            <h3 class="tag">Quick facts</h3>
-            <dl class="facts" id="r-facts"></dl>
-          </div>
-          <div>
-            <h3 class="tag">Best for</h3>
-            <ul class="suits" role="list" id="r-suits"></ul>
-          </div>
-          <div id="r-pattern"></div>
-        </aside>
-      </div>
-    </div>
-  </section>
+    <aside>
+      <div><h3>Quick facts</h3><dl class="facts" id="r-facts"></dl></div>
+      <div id="r-suits"></div>
+      <div id="r-pattern"></div>
+    </aside>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <div class="sec-head"><h2>Closest shapes</h2></div>
+    <div class="near" id="r-near"></div>
+  </div>
+</section>
 </main>
-
-<div data-chrome="foot"></div>
-
-<script src="assets/data.js?v=0e64c274"></script>
-<script src="assets/reviews.js?v=22d8bada"></script>
-<script src="assets/hunt.js?v=1dccc13a"></script>
+<footer id="foot"></footer>
+<script src="assets/data.js?v=e2b500d4"></script>
+<script src="assets/reviews.js?v=6ca0e32e"></script>
+<script src="assets/rig.js?v=dd7a30f2"></script>
+<script src="assets/mark.js?v=c109ef65"></script>
+<script src="assets/site.js?v=02be9220"></script>
 <script>
-  chrome('armoredcore6.html');
-  pageArt('armoredcore6.html');
-  buildReview('armoredcore6');
-  armMotion();
+chrome('armoredcore6.html');
+buildReview('armoredcore6');
+armMotion();
 </script>
-
 </body>
 </html>
