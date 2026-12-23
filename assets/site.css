@@ -250,8 +250,8 @@ section + section { padding: var(--sec) 0; border-top: 1px solid var(--line); }
 
 /* Score a game */
 .scorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(40px, 6vw, 110px); align-items: center; }
-#score-rig { position: relative; aspect-ratio: 1; margin-left: -6%; cursor: grab; touch-action: pan-y; }
-#score-rig:active { cursor: grabbing; }
+#score-rig { position: relative; aspect-ratio: 1; margin-left: -6%; cursor: pointer; touch-action: pan-y; }
+#score-rig.on-rim { cursor: grab; }
 .dials { display: grid; gap: 22px; }
 .dial { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 28px; align-items: start; }
 .dial-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; font-weight: 700; color: var(--text); }
@@ -421,4 +421,7 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 28px; background: v
   #credits > div { grid-template-columns: minmax(0, 1fr); }
 }
 
-#axes-rig, #r-rig { cursor: pointer; }
+#axes-rig, #r-rig { cursor: grab; touch-action: pan-y pinch-zoom; }
+.gripping, .gripping * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.rig-flat { position: absolute; inset: 12%; }
+.rig-flat svg { width: 100%; height: 100%; }

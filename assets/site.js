@@ -57,7 +57,7 @@ function chrome(file) {
     }).join('') + '</nav></div>';
   $('foot').innerHTML =
     '<div class="wrap foot"><p class="sign">If nothing is left to chase, the hunt ends.</p>' +
-    '<div><p>A personal framework for evaluating games through the lens of agency, mastery, and discovery.</p>' +
+    '<div><p>A framework for judging games by agency, mastery and discovery.</p>' +
     '<p class="foot-links"><a href="reviews.html">Reviews</a><a href="credits.html">Credits</a><a href="https://www.youtube.com/@JademPlays">Jadem on YouTube</a>' +
     (ANIMATE ? '<button type="button" class="pause">Pause motion</button>' : '') + '</p></div></div>';
   if (ANIMATE && $('hero-pause')) $('hero-pause').innerHTML = '<button type="button" class="pause">Pause motion</button>';
@@ -84,7 +84,6 @@ function chrome(file) {
   addEventListener('resize', follow);
   requestAnimationFrame(follow);
   visor($('top').querySelector('.glass'));
-  ['axes-rig', 'r-rig'].forEach(id => { if ($(id)) $(id).addEventListener('click', () => $(id)._rig.rip()); });
   let kept = null;
   try { kept = localStorage.getItem('hunt-still'); } catch (e) { /* storage is off: motion just starts on */ }
   MOTION.paused = kept === '1';
@@ -236,7 +235,7 @@ function armMotion() {
 
 function buildHero() {
   const games = GAMES.filter(g => g.slug);
-  const rig = new Rig($('hero-rig'), { scores: games[0].scores, tilt: 0.42, base: [-0.3, 0.24] });
+  const rig = new Rig($('hero-rig'), { scores: games[0].scores, tilt: 0.42, base: [-0.3, 0.24], dim: 0.3 });
   const m = new Mark({ scores: games[0].scores, tall: { desk: 80, phone: 150 }, art: games.map(g => g.slug), the: true });
   $('hero-mark').append(m.el);
   const slab = new Slab($('hero-slab'), 'FRAMEWORK');
@@ -265,9 +264,9 @@ function buildHero() {
 
   const hero = document.querySelector('.hero');
   // The rig sits behind the words, so the hero listens for it.
-  hero.addEventListener('click', e => {
-    const r = $('hero-rig').getBoundingClientRect(), d = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
-    if (d < r.width * 0.42 && !e.target.closest('a, button')) $('hero-rig')._rig.rip();
+  rig.grab(hero, e => {
+    const r = $('hero-rig').getBoundingClientRect();
+    return Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width * 0.42;
   });
   hero.addEventListener('pointermove', e => {
     const r = hero.getBoundingClientRect();
@@ -309,6 +308,7 @@ function buildAxes() {
   const chosen = {};
   AXES.forEach(a => { chosen[a.key] = best(a.key); });
   const rig = new Rig($('axes-rig'), { scores: at('h', chosen.h)[0].scores, tilt: 0.3, base: [0.14, 0.3] });
+  rig.grab(rig.host, () => true);
 
   $('axes-list').innerHTML = AXES.map(a => '<article class="axis" data-k="' + a.key + '" style="--c:var(--' + a.key + ')">' +
     '<h3>' + esc(a.name) + '</h3><p class="axis-what">' + esc(a.what) + '</p><p>' + esc(a.body) + '</p>' +
@@ -330,7 +330,7 @@ function buildAxes() {
   const aim = k => {
     const g = at(k, chosen[k])[0];
     const s = g ? g.scores : Object.assign({ h: 5, u: 5, n: 5, t: 5 }, { [k]: chosen[k] });
-    rig.to(s, k !== cur && cur !== null);
+    rig.to(s);
     if (k !== cur) rig.face(k);
     cur = k;
     $('axes-name').textContent = g ? g.title : 'No game at ' + chosen[k] + ' yet';
@@ -407,13 +407,17 @@ function buildScorer() {
     paint();
   });
 
-  /* Mouse and pen can pull a corner of the shape. Touch keeps the page scroll and uses the sliders. */
+  /* Two zones. The screen in the middle sets scores: mouse and pen can pull a corner of the shape.
+     The rim is for throwing, and never touches a score. Touch scores with the sliders, so a sideways
+     swipe anywhere on the machine throws it. */
+  const rim = e => e.pointerType === 'touch' || rig.onRim(e.clientX, e.clientY);
+  rig.grab(host, rim, false);
   const pull = e => {
     const v = rig.read(e.clientX, e.clientY, rig.held).score;
     if (mine[rig.held] !== v) { mine[rig.held] = v; paint(); }
   };
   host.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' || e.button) return;
+    if (e.button || rim(e) || rig.spin || rig.gripped) return;
     rig.held = rig.hot = rig.read(e.clientX, e.clientY).key;
     host.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -421,7 +425,11 @@ function buildScorer() {
   });
   host.addEventListener('pointermove', e => {
     if (rig.held) pull(e);
-    else rig.hot = rig.read(e.clientX, e.clientY).key;
+    else {
+      const out = rim(e);
+      host.classList.toggle('on-rim', out && !MOTION.paused);
+      rig.hot = out || rig.spin || rig.gripped ? null : rig.read(e.clientX, e.clientY).key;
+    }
   });
   const drop = () => { rig.held = null; };
   ['pointerup', 'pointercancel'].forEach(t => host.addEventListener(t, drop));
@@ -509,7 +517,7 @@ function buildReview(slug) {
   const g = GAMES.find(x => x.slug === slug), r = REVIEWS[slug], s = g.scores;
   $('r-line').textContent = r.verdictLine;
   $('r-formula').textContent = r.equation;
-  new Rig($('r-rig'), { scores: s, keys: ALL_AXES, tilt: 0.36, base: [-0.12, 0.26] });
+  new Rig($('r-rig'), { scores: s, keys: ALL_AXES, tilt: 0.36, base: [-0.12, 0.26] }).grab($('r-rig'), () => true);
   const top = new Mark({ scores: s, keys: ALL_AXES, tall: { desk: 104, phone: 210 }, art: slug });
   $('r-mark').append(top.el);
   $('r-mark').insertAdjacentHTML('beforeend', '<div class="r-nums" aria-hidden="true">' + ALL_AXES.map(k =>
