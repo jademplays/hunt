@@ -45,6 +45,17 @@ const ART = {
   armoredcore6: { src: 'assets/art-armoredcore6.jpg', w: 1600, h: 648, x1: 20, x2: 1580, cy: 290 },
   vintagestory: { src: 'assets/art-vintagestory.jpg', w: 1600, h: 648, x1: 330, x2: 1370, cy: 385 },
   warcraft: { src: 'assets/art-warcraft.jpg', w: 1600, h: 681, x1: 95, x2: 745, cy: 295 },
+  poe2: { src: 'assets/art-poe2.jpg', w: 1600, h: 650, x1: 275, x2: 1183, cy: 258 },
+  dinoblade: { src: 'assets/art-dinoblade.jpg', w: 1600, h: 517, x1: 16, x2: 1183, cy: 220 },
+  crimsondesert: { src: 'assets/art-crimsondesert.jpg', w: 1600, h: 517, x1: 541, x2: 1566, cy: 225 },
+  monsterhunterworld: { src: 'assets/art-monsterhunterworld.jpg', w: 1600, h: 517, x1: 466, x2: 1300, cy: 275 },
+  wheelworld: { src: 'assets/art-wheelworld.jpg', w: 1600, h: 517, x1: 350, x2: 1250, cy: 275 },
+  kenshi: { src: 'assets/art-kenshi.jpg', w: 1600, h: 517, x1: 250, x2: 1375, cy: 233 },
+  duneawakening: { src: 'assets/art-duneawakening.jpg', w: 1600, h: 775, x1: 125, x2: 1541, cy: 408 },
+  ark: { src: 'assets/art-ark.jpg', w: 1600, h: 517, x1: 108, x2: 1375, cy: 225 },
+  enshrouded: { src: 'assets/art-enshrouded.jpg', w: 1600, h: 750, x1: 250, x2: 1416, cy: 275 },
+  paxdei: { src: 'assets/art-paxdei.jpg', w: 1600, h: 833, x1: 416, x2: 1416, cy: 350 },
+  palworld: { src: 'assets/art-palworld.jpg', w: 1600, h: 517, x1: 16, x2: 1583, cy: 275 },
 };
 
 let markId = 0;
@@ -112,12 +123,16 @@ class Mark {
     const mid = (v, lo) => Math.min(-4, Math.max(lo + 4, v));
     const x = mid(this.width / 2 - (a.x1 + a.x2) / 2 * s, this.width - a.w * s);
     const y = mid(this.tall / 2 - a.cy * s, this.tall - a.h * s);
-    return `<image data-art="${slug}" href="${a.src}" x="${x}" y="${y}" width="${a.w * s}" height="${a.h * s}" preserveAspectRatio="none"></image>`;
+    return `<image data-art="${slug}" x="${x}" y="${y}" width="${a.w * s}" height="${a.h * s}" preserveAspectRatio="none"></image>`;
   }
 
   show(slug) {
     this.shown = slug;
-    this.el.querySelectorAll('image').forEach(i => { i.style.display = i.dataset.art === slug ? '' : 'none'; });
+    this.el.querySelectorAll('image').forEach(i => { 
+      const on = i.dataset.art === slug;
+      i.style.display = on ? '' : 'none';
+      if (on) i.setAttribute('href', ART[slug].src);
+    });
   }
 
   draw() {
@@ -138,7 +153,7 @@ class Mark {
       this.draw();
       return;
     }
-    if (slug && slug !== this.shown) { this.next = slug; this.swapAt = 0; }
+    if (slug && slug !== (this.next || this.shown)) { this.next = slug; this.swapAt = 0; }
     runJob(this.job);
   }
 

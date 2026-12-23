@@ -180,10 +180,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .fw-white { --fw: linear-gradient(168deg, #ffffff, #dfe3eb 48%, #aab2c4); }
 .slab-face i.in { background: radial-gradient(circle at 50% 50%, rgba(3, 6, 14, 0.28) 0 0.011em, transparent 0.012em) 0 0 / 0.034em 0.034em, linear-gradient(168deg, #46587f 0%, #1d2740 46%, #0d1322 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.012em var(--orange-lit); }
 
-.hero-foot { display: grid; grid-template-columns: 1fr auto; gap: 20px 48px; align-items: start; margin-top: clamp(24px, 3vh, 48px); }
-#hero-pick { display: flex; flex-wrap: wrap; gap: 4px 28px; }
-#hero-pick button { min-height: 44px; font-size: clamp(18px, 1.6vw, 22px); font-weight: 700; color: var(--text-3); transition: color 0.22s var(--ease); }
+.hero-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 48px; align-items: start; margin-top: clamp(24px, 3vh, 48px); }
+#hero-pick { --l: 0px; --r: 40px; position: relative; display: flex; gap: 28px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; user-select: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
+#hero-pick::-webkit-scrollbar { display: none; }
+#hero-pick.held, #hero-pick.held button { cursor: grabbing; }
+#hero-pick button { flex: none; white-space: nowrap; min-height: 44px; font-size: clamp(18px, 1.6vw, 22px); font-weight: 700; color: var(--text-3); transition: color 0.22s var(--ease); }
 #hero-pick button:hover { color: var(--text); }
+#hero-pick button:focus-visible { outline-offset: -2px; }
 #hero-pick button[aria-pressed='true'] { color: var(--orange-lit); }
 #hero-line { min-height: 1.6em; }
 #hero-line b { font-family: var(--mono); }
@@ -388,8 +392,8 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 28px; background: v
   .claim { padding: 20px 0 216px; font-size: 18px; }
   .slab { margin-top: 0.34em; }
   .hero-foot { grid-template-columns: minmax(0, 1fr); margin-top: 28px; }
-  #hero-pick { flex-direction: column; }
-  #hero-pick button { text-align: left; font-size: 20px; }
+  #hero-pick { gap: 24px; margin-right: -24px; }
+  #hero-pick button { font-size: 20px; }
   #hero-line { min-height: 3.2em; }
   .btn { display: block; margin-right: 7px; }
   .btn-face { padding: 0 20px; min-height: 64px; }

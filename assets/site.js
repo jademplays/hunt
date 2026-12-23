@@ -151,7 +151,7 @@ function gameCell(g) {
   const cell = document.createElement(g.slug ? 'a' : 'div');
   cell.className = 'cell plate' + (g.slug ? ' full' : '');
   if (g.slug) cell.href = g.slug + '.html';
-  const m = new Mark({ scores: g.scores, tall: 74, art: g.slug });
+  const m = new Mark({ scores: g.scores, tall: 74, art: ART[g.slug] && g.slug });
   const box = document.createElement('div');
   box.className = 'cell-in';
   box.append(m.el);
@@ -233,13 +233,70 @@ function armMotion() {
 
 /* ------------------------------------------------------------------ home */
 
+/* A row that is wider than its space: grab it and pull, swipe it, or tab along it.
+ * Returns a function that brings one of its items fully into view. */
+function strip(row) {
+  let from = null, left = 0, moved = false, v = 0, last = 0, lastT = 0, glide = 0;
+  const fade = () => {
+    row.style.setProperty('--l', Math.min(40, row.scrollLeft) + 'px');
+    row.style.setProperty('--r', Math.min(40, Math.max(0, row.scrollWidth - row.clientWidth - row.scrollLeft)) + 'px');
+  };
+  row.addEventListener('scroll', fade, { passive: true });
+  new ResizeObserver(fade).observe(row);
+  document.fonts.ready.then(fade);
+  row.addEventListener('pointerdown', e => {
+    e.stopPropagation();                      // the machine behind it listens for grabs too
+    cancelAnimationFrame(glide);
+    moved = false;
+    if (e.pointerType !== 'mouse' || e.button) return;   // a finger already scrolls it
+    from = last = e.clientX; left = row.scrollLeft; lastT = e.timeStamp; v = 0;
+  });
+  addEventListener('pointermove', e => {
+    if (from === null) return;
+    if (!e.buttons) { from = null; row.classList.remove('held'); return; }
+    if (!moved && Math.abs(e.clientX - from) < 6) return;
+    moved = true;
+    row.classList.add('held');
+    row.scrollLeft = left - (e.clientX - from);
+    const dt = Math.max(1, e.timeStamp - lastT);
+    v = v * 0.6 - (e.clientX - last) / dt * 0.4;
+    last = e.clientX; lastT = e.timeStamp;
+  });
+  const drop = e => {
+    if (from === null) return;
+    from = null;
+    row.classList.remove('held');
+    if (!ANIMATE || !moved || e.timeStamp - lastT > 80) return;
+    v = Math.max(-2, Math.min(2, v));
+    let t = performance.now();
+    const roll = now => {
+      const dt = Math.min(40, now - t); t = now;
+      row.scrollLeft += v * dt;
+      v *= Math.pow(0.995, dt);
+      if (Math.abs(v) > 0.03) glide = requestAnimationFrame(roll);
+    };
+    glide = requestAnimationFrame(roll);
+  };
+  addEventListener('pointerup', drop);
+  addEventListener('blur', drop);
+  // Letting go of a pull is not a choice.
+  row.addEventListener('click', e => { if (moved && e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } moved = false; }, true);
+  const show = b => {
+    const x = b.offsetLeft, pad = 56;
+    const to = x - pad < row.scrollLeft ? x - pad : x + b.offsetWidth + pad > row.scrollLeft + row.clientWidth ? x + b.offsetWidth + pad - row.clientWidth : null;
+    if (to !== null) row.scrollTo({ left: to, behavior: ANIMATE ? 'smooth' : 'auto' });
+  };
+  row.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) show(e.target); });
+  return show;
+}
+
 function buildHero() {
-  const games = GAMES.filter(g => g.slug);
+  const games = FEATURED.map(s => GAMES.find(g => g.slug === s)).concat(GAMES.filter(g => !FEATURED.includes(g.slug)));
   const rig = new Rig($('hero-rig'), { scores: games[0].scores, tilt: 0.42, base: [-0.3, 0.24], dim: 0.3 });
   const m = new Mark({ scores: games[0].scores, tall: { desk: 80, phone: 150 }, art: games.map(g => g.slug), the: true });
   $('hero-mark').append(m.el);
   const slab = new Slab($('hero-slab'), 'FRAMEWORK');
-  $('hero-go').innerHTML = button('reviews.html', 'Read the review', games[0].slug, 'hero-btn');
+  $('hero-go').innerHTML = button('reviews.html', 'Read the reviews', games[0].slug, 'hero-btn');
   $('hero-pick').innerHTML = games.map((g, i) =>
     '<button type="button" data-i="' + i + '">' + esc(g.title) + '</button>').join('');
 
@@ -252,13 +309,17 @@ function buildHero() {
     $('hero-pick').querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', n === i));
     line();
     $('hero-say').textContent = first ? '' : now.title + '. ' + spoken(now.scores, GAME_AXES);
-    $('hero-btn').href = now.slug + '.html';
     $('hero-btn').style.setProperty('--art', 'url(' + ART[now.slug].src.replace('assets/', '') + ')');
-    $('hero-btn').querySelector('.btn-text').innerHTML = 'Read the review<span class="sr-only"> of ' + esc(now.title) + '</span>';
   };
+  const slide = strip($('hero-pick'));
   $('hero-pick').addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b) pick(+b.dataset.i);
+    if (b) { pick(+b.dataset.i); slide(b); }
+  });
+  // Its picture is on the way before the click lands.
+  $('hero-pick').addEventListener('pointerover', e => {
+    const b = e.target.closest('button');
+    if (b) new Image().src = ART[games[+b.dataset.i].slug].src;
   });
   pick(0, true);
 
@@ -459,7 +520,7 @@ function buildPatterns() {
 /* ------------------------------------------------------------------ reviews wall */
 
 const SORTS = [
-  { key: 'done', label: 'Full reviews', dir: -1 },
+  { key: 'done', label: 'Featured', dir: -1 },
   { key: 'h', label: 'Handling', dir: -1 },
   { key: 'u', label: 'Unlocks', dir: -1 },
   { key: 'n', label: 'Novelty', dir: -1 },
@@ -474,7 +535,7 @@ function buildWall() {
   const wall = $('wall');
   const cells = new Map(GAMES.map(g => [g, gameCell(g)]));
   let key = 'done', dir = -1;
-  const val = g => (key === 'title' ? g.title.toLowerCase() : key === 'done' ? +g.done : g.scores[key]);
+  const val = g => (key === 'title' ? g.title.toLowerCase() : key === 'done' ? +FEATURED.includes(g.slug) : g.scores[key]);
 
   const draw = first => {
     const col = SORTS.find(s => s.key === key);
@@ -513,12 +574,15 @@ function buildWall() {
 
 /* ------------------------------------------------------------------ a review */
 
+/* The reviews with a longer story. */
+const LONG_STORY = ['armoredcore6', 'vintagestory', 'warcraft'];
+
 function buildReview(slug) {
   const g = GAMES.find(x => x.slug === slug), r = REVIEWS[slug], s = g.scores;
   $('r-line').textContent = r.verdictLine;
   $('r-formula').textContent = r.equation;
   new Rig($('r-rig'), { scores: s, keys: ALL_AXES, tilt: 0.36, base: [-0.12, 0.26] }).grab($('r-rig'), () => true);
-  const top = new Mark({ scores: s, keys: ALL_AXES, tall: { desk: 104, phone: 210 }, art: slug });
+  const top = new Mark({ scores: s, keys: ALL_AXES, tall: { desk: 104, phone: 210 }, art: ART[slug] && slug });
   $('r-mark').append(top.el);
   $('r-mark').insertAdjacentHTML('beforeend', '<div class="r-nums" aria-hidden="true">' + ALL_AXES.map(k =>
     '<span data-k="' + k + '"><b data-s="' + scoreStep(s[k]) + '">' + s[k] + '</b>' + AXIS[k].name + '</span>').join('') + '</div>' +
@@ -542,7 +606,8 @@ function buildReview(slug) {
     el.append(new Mark({ scores: s, keys: [el.dataset.axis], tall: 100 }).el));
 
   const paras = list => list.map(p => '<p>' + esc(p) + '</p>').join('');
-  $('r-journey').innerHTML = paras(r.journey) + button(r.watch.href, esc(r.watch.label), slug);
+  $('r-journey').innerHTML = paras(r.journey) + (r.watch ? button(r.watch.href, esc(r.watch.label), slug) : '');
+  if (!LONG_STORY.includes(slug)) $('r-journey').previousElementSibling.textContent = r.journey.length ? 'My take' : 'See it played';
   $('r-verdict').innerHTML = paras(r.verdict);
   $('r-callout').innerHTML = '<h3>' + esc(r.callout.label) + '</h3><p>' + esc(r.callout.body) + '</p>';
   $('r-facts').innerHTML = r.facts.map(f => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('');
